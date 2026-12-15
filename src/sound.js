@@ -1,5 +1,5 @@
 let ctx,master,prelude,preludeTimer,bus,music,effects,voice,next,beat,start,cues=[],finish=Infinity
-let audibleFrom,remaining
+let firstNote,audibleFrom,remaining
 let mixEnd=0,held=false
 const clips=new Map()
 export const globeScore={level:.72,interval:.56,lead:.12,minimum:2.5}
@@ -20,7 +20,8 @@ export function openGlobe(muted){
   prelude.gain.value=globeScore.level
   prelude.connect(master)
   // Queue the first notes even on a suspended context. Its clock starts on Play.
-  let at=ctx.currentTime+globeScore.lead,i=0
+  firstNote=ctx.currentTime+globeScore.lead
+  let at=firstNote,i=0
   audibleFrom=muted?null:at
   remaining=globeScore.minimum
   function schedule(){
@@ -32,7 +33,6 @@ export function openGlobe(muted){
   }
   schedule()
   preludeTimer=setInterval(schedule,100)
-  return ctx
 }
 export function mute(on){
   if(!master)return
@@ -45,7 +45,7 @@ export function mute(on){
   }else level.setValueAtTime(on?0:1,now)
   if(prelude){
     if(on&&audibleFrom!==null)remaining-=Math.max(0,now-audibleFrom)
-    audibleFrom=on?null:now
+    audibleFrom=on?null:Math.max(firstNote,now)
     if(!on&&ctx.state==='suspended')ctx.resume()
   }
 }

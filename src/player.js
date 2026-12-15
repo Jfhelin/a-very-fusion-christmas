@@ -17,8 +17,7 @@ let current=book[0]
 const here=()=>current
 const labels=['','The last parcel','Dispatch','Inside the desk','Three routes','Boxing Day','The blind trial','A season','The lights']
 const startButton=$('play')
-const introMusic=$('intro-music')
-let globe
+const mutedButton=$('play-muted')
 const trialIndex=book.findIndex(item=>item.id==='blind')
 const checkpoints={
   task:'Choose a model, or select Next to take the fast train.',
@@ -180,11 +179,10 @@ function updatePresenter(){
   }
 }
 function soundControls(){
-  introMusic.hidden=!ready||muted||globe.state==='running'
   $('mute').setAttribute('aria-pressed',String(muted))
   $('mute').title=muted?'Unmute and hide captions (M)':'Mute and show captions (M)'
-  if(ready)$('loading').textContent=muted?'Tap or Space · Muted · Captions on':'Tap or Space · Mute for captions'
-  if(starting)$('loading').textContent=muted?'Muted · Captions on':'Tap the speaker or press M to mute'
+  if(ready)$('loading').textContent=muted?'Muted · Captions on':'Muted playback includes captions'
+  if(starting)$('loading').textContent=muted?'Starting · Captions on':'Starting the story…'
   if(presenter&&!presenter.closed)presenter.document.getElementById('sound').textContent=$('mute').title
 }
 function toggleMute(){
@@ -193,18 +191,16 @@ function toggleMute(){
   soundControls()
   if(running)caption(here(),clock())
 }
-async function start(){
+async function start(silent=muted){
   if(!ready||running)return
   ready=false
-  globe.onstatechange=null
   starting=true
-  startButton.disabled=true
-  startButton.textContent='Starting the story…'
-  soundControls()
+  startButton.disabled=mutedButton.disabled=true
+  if(silent!==muted)toggleMute()
+  else soundControls()
   try{
     await prepare(tracks,look.start)
   }catch(error){
-    startButton.textContent='Unable to play'
     $('loading').textContent=`Audio failed: ${error.message}. Check the audio files and reload.`
     throw error
   }finally{
@@ -243,23 +239,15 @@ async function present(){
   soundControls()
   updatePresenter()
 }
-startButton.onclick=start
-introMusic.onclick=async()=>{
-  try{
-    await globe.resume()
-    if(ready)startButton.focus({preventScroll:true})
-  }catch(error){
-    console.warn('Intro music unavailable:',error)
-    look.tell('Could not play intro music. Check your browser’s audio settings.')
-  }
-}
+startButton.onclick=()=>start(false)
+mutedButton.onclick=()=>start(true)
 $('prev').onclick=previous
 $('next').onclick=next
 $('pause').onclick=()=>setPause(!paused)
 $('replay').onclick=()=>go(index)
 $('mute').onclick=e=>{
   toggleMute()
-  if(ready&&e.detail)startButton.focus({preventScroll:true})
+  if(ready&&e.detail)(muted?mutedButton:startButton).focus({preventScroll:true})
 }
 async function fullscreen(){
   if(!document.fullscreenEnabled)return look.tell('Full screen is unavailable in this browser.')
@@ -459,10 +447,9 @@ try{
     Object.assign(item,timing)
   }
   tick()
-  globe=openGlobe(muted)
-  globe.onstatechange=soundControls
+  openGlobe(muted)
   ready=true
-  startButton.disabled=false
+  startButton.disabled=mutedButton.disabled=false
   if(dialog.open){
     shortcuts.get('arrowright').disabled=false
     shortcuts.get('v').disabled=false

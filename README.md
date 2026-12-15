@@ -30,7 +30,7 @@ The railway gave us a way to show the idea: **you choose the effort; Fusion choo
 
 We auditioned Heart and George from Kokoro on the same opening lines. I picked Heart. We generated the narration locally, tuned tricky pronunciations, and gave the camera time to land before the next sentence. The pause in “Sorry. Did I say one?” became a cue for the camera.
 
-The music box, sleigh bells, train wheels and stadium crowd are all made in code. Soft music plays on the opening screen. If your browser blocks it, tap **♪ Play intro music** to listen without leaving the globe, or go straight to **Play the story**. You get about 2½ seconds of music before the story so you can mute. Music you’ve already heard counts toward the intro; muting skips the wait and turns on captions. The story never starts on its own.
+The music box, sleigh bells, train wheels and stadium crowd are all made in code. The globe plays soft music if your browser allows it. Choose **Play muted** to start with captions and skip the musical intro, or **Play with sound** for the narrated story. Music you’ve already heard counts toward the 2½-second intro. The story never starts on its own.
 
 ## What I'd do differently
 

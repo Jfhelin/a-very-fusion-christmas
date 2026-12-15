@@ -45,11 +45,9 @@ h1,h2{font:italic 36px Georgia,serif;margin:5px 0}
 small{font:600 11px system-ui;letter-spacing:.18em;color:#ffdd98;text-transform:uppercase}
 nav,#transport,#actions{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
 nav{right:24px;top:21px}
-#intro-music{position:fixed;left:24px;top:21px;font-size:13px;color:#ffdf9e;border-color:#e3b96eaa}
-#intro-music:not([hidden])+#chapter{visibility:hidden}
-#intro-music span{font-size:18px;vertical-align:middle;margin-right:3px}
 #help{-webkit-tap-highlight-color:transparent}
 #mute{padding:0;display:grid;place-items:center}
+#mute svg,#start svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #mute[aria-pressed=false] .cross,#mute[aria-pressed=true] .waves{display:none}
 #camera-status:not(:empty){position:fixed;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;text-align:center;background:#0b1424f5;border:1px solid #ebb35e;border-radius:12px;padding:10px 14px;z-index:4;pointer-events:none}
 button{cursor:pointer;min-height:44px;min-width:44px;padding:0 16px;border-radius:26px;font:600 14px system-ui;color:#fff4d8;background:#101927db;border:1px solid #ffe8b561;touch-action:manipulation}
@@ -60,7 +58,10 @@ button[aria-pressed=true],.primary{background:linear-gradient(#ffedba,#eab557);c
 #start small{display:block;margin-top:7px}
 #tilt-hint{display:block;margin:4px auto 0;max-width:94vw;font:12px/1.25 system-ui;text-wrap:balance}
 #start button,#actions button{font:600 18px Georgia,serif;min-height:50px;padding:0 24px}
-#start button{margin:0 4px}
+#play-choices{display:flex;gap:clamp(7px,2vw,12px);width:min(94%,446px);margin:auto}
+#start button{display:flex;flex:auto;align-items:center;justify-content:center;gap:clamp(5px,1.6vw,10px);padding:0 5px;font-size:clamp(14px,4.35vw,18px);white-space:nowrap}
+#start svg{width:1.25em;height:1.25em}
+#play-muted{background:#171927f5;border-color:#ffdc94;color:#ffe9bc}
 body:not([data-shot]) h1{
   display:block;position:fixed;inset:clamp(18px,4vh,54px) 0 auto;text-align:center;margin:0;
   font:italic bold clamp(32px,min(4.6vw,8vh),80px)/1.06 Georgia,serif;letter-spacing:-.035em;
@@ -86,10 +87,8 @@ body:not([data-shot]) #shade{background:linear-gradient(#080a19e8,transparent 26
 }
 @media(max-height:520px) and (min-aspect-ratio:9/10) and (max-width:700px){
   body:not([data-shot]) h1{right:158px;font-size:clamp(19px,5vw,30px)}
-  body:not([data-shot]) #intro-music{top:57px}
 }
 @media(max-height:350px) and (min-width:540px){
-  #start #play{display:block;margin:auto}
   #start small,#tilt-hint{display:inline-block;margin-inline:5px}
   #tilt-hint{font-size:11px}
 }
@@ -301,7 +300,6 @@ dialog p{margin:9px 0}
   h1{font-size:clamp(18px,4.9vw,26px)}
   small{font-size:9px;letter-spacing:.12em}
   nav{top:12px;right:10px;gap:4px}
-  #intro-music{left:10px;top:12px;font-size:12px;padding:0 10px}
   #info{left:4vw;top:81px;width:92vw;max-width:none;text-align:center;padding:8px 12px;border-left:0;border-top:1px solid #deb56594;border-radius:10px;background:#090f1fd9}
   #info h2{font-size:21px;margin:3px auto}
   #note{font-size:13px;margin-top:3px}
@@ -338,7 +336,6 @@ dialog p{margin:9px 0}
   .pair,#demos ol{flex-direction:row;gap:12px}
   #demos small,#demos>strong:not(:empty){padding:3px 9px}
   header,nav{top:6px}
-  #intro-music{left:10px;top:6px;min-height:44px}
   h1{display:none}
   #info{top:40px;left:12px;width:34vw;padding:6px}
   #info h2{font-size:17px}

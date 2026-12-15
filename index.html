@@ -8,18 +8,19 @@
   <canvas id="stage" aria-label="Interactive Christmas miniature. Drag to orbit, pinch or scroll to zoom."></canvas>
   <div id="shade"></div>
   <div id="labels"></div>
-  <header>
-    <button id="intro-music" hidden><span aria-hidden="true">♪</span> Play intro music</button>
-    <small id="chapter">The Fusion Express</small>
-    <h1>A Very Fusion Christmas</h1>
-  </header>
+  <header><small id="chapter">The Fusion Express</small><h1>A Very Fusion Christmas</h1></header>
   <nav>
     <button id="tilt" hidden aria-label="Tilt camera" aria-pressed="false">Tilt</button>
     <button id="mute" aria-label="Mute and show captions" aria-keyshortcuts="M" aria-pressed="false" title="Mute and show captions (M)">
-      <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
-        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.7 5.5a9 9 0 0 1 0 13"/>
-        <path class="cross" d="m16 9 6 6m0-6-6 6"/>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <defs>
+          <path id="speaker" d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+          <path id="waves" d="M16 8.5a5 5 0 0 1 0 7M18.7 5.5a9 9 0 0 1 0 13"/>
+          <path id="cross" d="m16 9 6 6m0-6-6 6"/>
+        </defs>
+        <use href="#speaker"/>
+        <use class="waves" href="#waves"/>
+        <use class="cross" href="#cross"/>
       </svg>
     </button>
     <button id="help" aria-label="Show player controls" aria-haspopup="dialog" aria-controls="controls" aria-keyshortcuts="?">?</button>
@@ -27,8 +28,17 @@
   <div id="camera-status" role="status"></div>
   <div id="start">
     <p>Santa’s got one last parcel. <span>GitHub Copilot Fusion has a train to catch.</span></p>
-    <button id="play" class="primary" aria-describedby="tilt-hint" disabled>▶ Play the story</button>
-    <small id="loading">PREPARING THE MINIATURE</small>
+    <div id="play-choices">
+      <button id="play-muted" aria-describedby="loading tilt-hint" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/><use href="#cross"/></svg>
+        Play muted
+      </button>
+      <button id="play" class="primary" aria-describedby="loading tilt-hint" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/><use href="#waves"/></svg>
+        Play with sound
+      </button>
+    </div>
+    <small id="loading" role="status">PREPARING THE MINIATURE</small>
     <span id="tilt-hint" hidden></span>
   </div>
   <aside id="info" hidden><small id="kicker"></small><h2 id="title"></h2><p id="note"></p></aside>
