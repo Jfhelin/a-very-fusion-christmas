@@ -1,0 +1,1487 @@
+import {chromium} from 'playwright'
+import {mkdirSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import assert from 'node:assert/strict'
+import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import sharp from 'sharp'
+import {book} from '../src/book.js'
+
+const times=JSON.parse(readFileSync('audio/times.json'))
+for(const dir of ['desktop','portrait'])mkdirSync(`output/${dir}`,{recursive:true})
+const ending=process.argv.includes('--ending')
+const finale=process.argv.includes('--finale')
+const receipts=process.argv.includes('--receipts')
+const desk=process.argv.includes('--desk')
+const sip=process.argv.includes('--sip')
+const bridge=sip||process.argv.includes('--bridge')
+const trial=process.argv.includes('--trial')
+const lights=process.argv.includes('--lights')
+const controls=process.argv.includes('--controls')
+const soundDemo=process.argv.includes('--mute')
+const spacing=process.argv.includes('--spacing')
+const opening=process.argv.includes('--opening')
+const later=process.argv.includes('--later')
+const decision=process.argv.includes('--decision')
+const captions=process.argv.includes('--captions')
+const season=process.argv.includes('--season')
+const highlights=process.argv.includes('--highlights')
+const clip=soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
+const tour=book.filter(b=>!['pass','goal'].includes(b.id))
+const url=process.env.PREVIEW_URL??'http://127.0.0.1:8250/a-very-fusion-christmas/'
+const soundCheck=process.argv.includes('--sound-check')
+const browser=await chromium.launch(soundCheck?{args:['--autoplay-policy=no-user-gesture-required']}:{})
+const turn=times.holiday.cues.at(-2)[1]
+async function sheets(dir,mobile){
+  const first=['globe-0.0','parcel-3.5','parcel-6.8','parcel-9.6','parcel-12.6','parcel-15.4','parcel-20.9','models',
+    'elf-5.6','choices-8.6','under-2.2','under-6.3','gauges-9.0','gauges-18.9','gauges-29.2','effort-1.9',
+    'effort-5.8','diagram','single-3.5','cascade-9.3','critique-7.9','switches-6.7','cocoa-4.6','tunnel-3.8']
+  const last=['stadium-1.2','stadium-5.6','stadium-8.5','orbit','vote','names','credits','sequence-9.1',
+    'season-2.5','season-7.1','leaderboards','sources','lights-6.2','holiday-12.3',`holiday-${(turn+2).toFixed(1)}`,`holiday-${(times.holiday.duration-.1).toFixed(1)}`]
+  for(const [name,frames] of [['first',first],['second',last]]){
+    const width=mobile?211:360,height=mobile?457:203,cols=mobile&&name==='first'?6:4
+    const tiles=[]
+    for(const [i,key] of frames.entries()){
+      const shot=times[key]?`${key}-${(times[key].duration*.71).toFixed(1)}`:key
+      const input=await sharp(`output/${dir}/${shot}.jpg`).resize(width,height).jpeg({quality:92}).toBuffer()
+      tiles.push({input,left:i%cols*width,top:Math.floor(i/cols)*height})
+    }
+    await sharp({create:{width:cols*width,height:height*frames.length/cols,channels:3,background:'black'}})
+      .composite(tiles).jpeg({quality:87}).toFile(`output/${name}-four${mobile?'-mobile':''}.jpg`)
+  }
+  const width=mobile?390:960,height=mobile?844:540,cols=mobile?4:2
+  const views=['sources','terminal','frontier','atlas']
+  await sharp({create:{width:cols*width,height:height*views.length/cols,channels:3,background:'black'}})
+    .composite(views.map((key,i)=>({input:`output/${dir}/${key}.jpg`,left:i%cols*width,top:Math.floor(i/cols)*height})))
+    .jpeg({quality:92}).toFile(`output/scores-${dir}.jpg`)
+}
+function monitor(page){
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  page.on('console',e=>{if(e.type()==='error'){errors.push(e.text());console.error(e.text(),e.location().url)}})
+  page.on('request',r=>{if(!r.url().startsWith(url))errors.push(`Non-local resource: ${r.url()}`)})
+  page.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()}: ${r.url()}`)})
+  return errors
+}
+const fps=24
+const shots={
+  globe:[0,3.72,5.6],parcel:[.1,.6,1.4,2.1,2.6,3.5,5.1,6.8,8.2,8.5,8.8,9.6,10.8,11.1,11.6,12.6,13.8,15.4,18.2,20.9,22.2,24.6],task:[2,8.5,11],dispatch:[2.5,4.1,4.9],
+  elf:[5.6,16.7],choices:[5.2,8.6],under:[2.2,4.2,4.6,6.3],gauges:[4.2,6,9,13,15,18.9,21,24.3,27.2,29.2,31],
+  effort:[1.9,5.8,12.9],single:[1.1,3.5],cascade:[3.7,5.9,9.3],critique:[1,3.9,6.2,7.9,10.5],
+  switches:[1,3.4,5,6.7],cocoa:[0,.3,1.4,2.2,3.2,4,4.6,5.2,6,6.28],tunnel:[.4,3.8,5.4],stadium:[1.2,2.9,4.6,5.6,6.6,7.2,8.5],sequence:[4.8,9.1,14.1,16.5,18.9,22.3]
+}
+const durationOf=id=>times[id].duration+(times[id].breath??0)
+const storyEnd=times.stadium.offset+durationOf('stadium')
+const throughStadium=id=>[id,0,storyEnd-(times[id]?.offset??0)]
+const whole=id=>[id,0,durationOf(id)]
+const league=[whole('season'),['benchmark',0,durationOf('benchmark')+1.5]]
+const traceStart=times.sequence.cues[3][0]-.26
+const trialHold=6
+const tail=(id,start)=>[id,start,durationOf(id)-start]
+const excerpts=captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
+  later?[tail('task',times.task.marks.advanced-.25),whole('dispatch'),tail('gauges',times.gauges.marks.test-.13),['effort',0,times.effort.marks.route-.16],
+    tail('cascade',times.cascade.marks.accept-.31),tail('critique',times.critique.marks.feedback-.09),
+    tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28],
+    ['sequence',times.sequence.cues[1][0]-.18,times.sequence.cues[4][0]-times.sequence.cues[1][0]-.16],whole('season'),['benchmark',0,times.benchmark.cues[0][1]+.35]]:
+  spacing?[throughStadium('cocoa'),['blind',0,times.blind.cues[0][1]+.18]]:
+  controls||soundDemo?[whole('globe'),['parcel',0,4.02]]:
+  lights?[whole('lights'),['holiday',0,times.holiday.cues[0][1]+.32]]:
+  trial?[['blind',0,times.blind.duration+trialHold+2]]:bridge?[throughStadium('cocoa')]:desk?[whole('gauges'),whole('effort'),['exploreDesk',0,1.5]]:
+  receipts?[['sequence',traceStart,durationOf('sequence')-traceStart],whole('season')]:
+  finale?[whole('holiday')]:highlights?[whole('parcel'),['effort',0,3.32],throughStadium('cocoa'),['blind',0,times.blind.duration+1.5],
+  ...['names','credits','sequence'].map(whole),...league,whole('lights'),whole('holiday')]:season?[...league,whole('lights')]:ending?
+  [whole('stadium'),['blind',0,times.blind.cues[0][1]+.18],...league,whole('lights'),whole('holiday')]:
+  [throughStadium('story')]
+Object.assign(shots,{season:[.79,1.33,2.55,3.8,4.4,5.61,7.1,8.4],benchmark:[.84,3.1,5.8,7.22,8.25],
+  lights:[0,1.5,2.3,3,3.9,4.5,5.4,6.2,7.5,9,10.4,12.6],holiday:[.1,4,7,10,12.3,...[-2.2,-1.5,-1,-.3,.6,1.3,1.6,2,2.8,3.6,4.4,4.95,5.4,6.9,7.6].map(delta=>turn+delta),times.holiday.duration-.1]})
+async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,height:540}){
+  const page=await browser.newPage({viewport,hasTouch:mobile,isMobile:mobile})
+  const errors=monitor(page)
+  await page.addInitScript(()=>{
+    if(window.top!==window)return
+    const start=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(when,offset,duration){
+      if(this.buffer?.duration>120)window.mixLimit=offset+duration
+      return start.apply(this,arguments)
+    }
+    let time=0,wall=0,stopped=false,frames=[]
+    window.prompts=0
+    if(navigator.maxTouchPoints){
+      window.DeviceOrientationEvent=class extends Event{
+        static async requestPermission(){prompts++;return window.permission}
+      }
+    }
+    window.AudioContext=class extends AudioContext{
+      constructor(){super();window.context=this}
+      get currentTime(){return time}
+      suspend(){stopped=true;return super.suspend()}
+      resume(){stopped=false;return super.resume()}
+    }
+    window.requestAnimationFrame=fn=>frames.push(fn)
+    window.advance=(dt,wallStep=dt)=>{
+      if(!stopped)time+=dt
+      wall+=wallStep
+      const tasks=frames
+      frames=[]
+      tasks.forEach(fn=>fn(wall*1000))
+    }
+  })
+  await page.goto(url)
+  await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
+  assert.equal(await page.getAttribute('#mute','aria-pressed'),'false')
+  assert.deepEqual(await page.locator('#start button').allTextContents(),['▶ Play the story'])
+  const start=await page.locator('#start button').boundingBox()
+  assert(Math.abs(start.x+start.width/2-viewport.width/2)<1)
+  const launch=await page.screenshot({quality:94,type:'jpeg'})
+  const press=async selector=>{
+    const b=await page.locator(selector).boundingBox()
+    assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,selector)
+    await (mobile?page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2):page.mouse.click(b.x+b.width/2,b.y+b.height/2))
+  }
+  const step=dt=>page.evaluate(dt=>advance(dt),dt)
+  let quietLaunch
+  if(soundDemo){
+    await press('#mute')
+    await page.mouse.move(628,464)
+    quietLaunch=await page.screenshot({quality:94,type:'jpeg'})
+  }
+  if(mobile||controls||soundDemo)await press('#play')
+  else await page.keyboard.press('Space')
+  await page.waitForFunction(()=>!document.querySelector('footer').hidden||document.querySelector('#loading').textContent.includes('failed'),null,{polling:100})
+  assert.equal(await page.isVisible('footer'),true,await page.textContent('#loading'))
+  await step(0)
+  assert.deepEqual(await page.locator('#transport button').evaluateAll(nodes=>nodes.map(b=>b.id)),['prev','replay','pause','next'])
+  return {page,press,step,errors,launch,quietLaunch}
+}
+async function transportReview(mobile,viewport){
+  const {page,press,step,errors,launch}=await setup(mobile,viewport)
+  const dir=viewport?'narrow':mobile?'portrait':'desktop'
+  mkdirSync(`output/${dir}`,{recursive:true})
+  writeFileSync(`output/${dir}/launch.jpg`,launch)
+  const capture=name=>page.screenshot({path:`output/${dir}/advance-${name}.jpg`,quality:94})
+  const waiting=()=>page.locator('#next').evaluate(e=>e.classList.contains('waiting'))
+  if(mobile){
+    await page.touchscreen.tap(165,244)
+    await page.evaluate(()=>window.permission='granted')
+    await press('#tilt')
+    await page.evaluate(()=>{
+      for(const gamma of [0,14])dispatchEvent(Object.assign(new DeviceOrientationEvent('deviceorientation'),{beta:50,gamma}))
+    })
+    await step(.2)
+    await press('#tilt')
+    await page.locator('#camera-status').filter({hasText:/./}).waitFor({state:'hidden'})
+  }else{
+    await page.mouse.move(867,249)
+    await page.mouse.down()
+    await page.mouse.move(865,250)
+    await page.mouse.up()
+  }
+  await step(1.58)
+  await capture('on')
+  await press('#mute')
+  if(mobile){
+    const touch=await page.context().newCDPSession(page)
+    for(const [type,x] of [['touchStart',153],['touchMove',198],['touchEnd',null]])
+      await touch.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:265}]:[]})
+  }else{
+    await page.mouse.move(520,215)
+    await page.mouse.wheel(0,-116)
+  }
+  await page.waitForSelector('#reset-view',{state:'attached'})
+  await step(.42)
+  assert.equal(await waiting(),false)
+  await capture('orbit')
+  await press('#pause')
+  await step(7)
+  assert.equal(await waiting(),false)
+  assert.equal(await page.getAttribute('#pause','aria-label'),'Play')
+  await capture('paused')
+  assert.equal(await page.getAttribute('body','data-shot'),'globe')
+  await press('#pause')
+  await step(.32)
+  assert.match(await page.textContent('#caption'),/Christmas Eve/)
+  await step(3.5)
+  assert.equal(await waiting(),false)
+  assert.equal(await page.getAttribute('body','data-shot'),'parcel')
+  await step(1)
+  await capture('resumed')
+  await press('#next')
+  await step(times.task.duration+.1)
+  assert.equal(await waiting(),true)
+  assert.equal(await page.locator('#next').evaluate(e=>getComputedStyle(e).animationName),'attention')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForFunction(()=>getComputedStyle(document.getElementById('next')).animationName==='none',null,{polling:100})
+  await press('#actions button:first-child')
+  assert.equal(await page.getAttribute('body','data-shot'),'dispatch')
+  await step(times.dispatch.duration+.3)
+  assert.equal(await page.getAttribute('body','data-shot'),'elf')
+  assert.equal(await waiting(),false)
+  await press('#help')
+  await press('#chapters button:nth-child(8)')
+  await step(5)
+  await capture('reduced-lights')
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function cameraReview(page,press,advance,mobile){
+  const dir=mobile?'portrait':'desktop'
+  const centre=async()=>(await page.locator('#labels .gold span').boundingBox()).x
+  const position=()=>page.locator('#labels div').first().evaluate(e=>e.style.transform)
+  await advance(12.9)
+  const left=await centre()
+  await page.screenshot({path:`output/${dir}/desk-left.jpg`})
+  await page.keyboard.press('p')
+  await advance(4)
+  assert.equal(await centre(),left,'explicit pause freezes the desk pan')
+  await page.keyboard.press('p')
+  await advance(16)
+  const travel=Math.abs(await centre()-left)/page.viewportSize().width
+  assert.equal(travel,0,'the desk camera settles before the stop')
+  await page.screenshot({path:`output/${dir}/desk-right.jpg`})
+  // Isolate pointer and tilt damping at a fixed point in the moving shot.
+  const step=dt=>page.evaluate(dt=>advance(0,dt),dt)
+  const home=await position()
+  if(!mobile){
+    await page.mouse.move(876,270)
+    await step(.16)
+    assert.notEqual(await position(),home)
+    await page.screenshot({path:`output/${dir}/desk-hover.jpg`})
+    await step(3)
+    assert.equal(await position(),home)
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await advance(.1)
+    const fixed=await position()
+    await page.mouse.move(48,270)
+    await advance(.28)
+    assert.equal(await position(),fixed)
+    await advance(8)
+    assert.equal(await position(),fixed,'reduced motion suppresses the desk pan')
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    return
+  }
+  const tilt=async(beta,gamma,angle=0)=>{
+    await page.evaluate(({beta,gamma,angle})=>{
+      Object.defineProperty(screen.orientation,'angle',{configurable:true,value:angle})
+      dispatchEvent(Object.assign(new Event('deviceorientation'),{beta,gamma}))
+    },{beta,gamma,angle})
+    await step(.32)
+  }
+  const on=()=>page.getAttribute('#tilt','aria-pressed')
+  const before=await page.evaluate(()=>prompts)
+  await page.evaluate(()=>window.permission='denied')
+  await press('#tilt')
+  assert.equal(await on(),'false')
+  assert.match(await page.textContent('#camera-status'),/not allowed/)
+  await page.evaluate(()=>window.permission='granted')
+  await press('#tilt')
+  await tilt(63,-12)
+  await tilt(63.6,-11.7)
+  assert.equal(await position(),home)
+  await tilt(63,8)
+  assert.notEqual(await position(),home)
+  await tilt(63,8,90)
+  await step(3)
+  assert.equal(await position(),home)
+  await tilt(43,8,90)
+  assert.notEqual(await position(),home)
+  await press('#help')
+  await tilt(50,24,90)
+  await step(3)
+  assert.equal(await position(),home)
+  await press('#close')
+  await tilt(40,20)
+  assert.equal(await position(),home)
+  const touch=await page.context().newCDPSession(page)
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:176,y:378}]})
+  await tilt(62,6)
+  assert.equal(await position(),home)
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await tilt(82,33)
+  assert.equal(await position(),home)
+  await tilt(70,12)
+  assert.notEqual(await position(),home)
+  await page.screenshot({path:'output/portrait/tilt.jpg'})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForSelector('#tilt[aria-pressed=false]',{state:'attached'})
+  await press('#tilt')
+  assert.equal(await page.evaluate(()=>prompts),before+2)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await press('#tilt')
+  await tilt(null,null)
+  await page.waitForSelector('#tilt[aria-pressed=false]',{state:'attached',timeout:6000})
+  assert.match(await page.textContent('#camera-status'),/No tilt signal/)
+  await page.evaluate(()=>window.DeviceOrientationEvent=undefined)
+  await press('#tilt')
+  assert.match(await page.textContent('#camera-status'),/unavailable/)
+}
+async function openingReview(page,press,step,mobile){
+  const dir=mobile?'portrait':'desktop'
+  const capture=name=>page.screenshot({path:`output/${dir}/opening-${name}.jpg`,quality:93})
+  const check=async moved=>assert.equal(await page.textContent('#actions'),moved?'Reset view':'')
+  await step(2.6)
+  await check(false)
+  await capture('default')
+  if(mobile){
+    await page.touchscreen.tap(180,409)
+    assert.equal(await page.evaluate(()=>prompts),0)
+    await page.evaluate(()=>window.permission='granted')
+    await press('#tilt')
+    await page.evaluate(()=>{
+      for(const gamma of [0,14])dispatchEvent(Object.assign(new DeviceOrientationEvent('deviceorientation'),{beta:50,gamma}))
+    })
+    await step(.25)
+    await check(false)
+    await press('#tilt')
+    await page.locator('#camera-status').filter({hasText:/./}).waitFor({state:'hidden'})
+  }else{
+    await page.mouse.move(824,260)
+    await step(.25)
+    await page.mouse.click(480,260)
+  }
+  await check(false)
+  await press('#replay')
+  await step(2.6)
+  const touch=mobile&&await page.context().newCDPSession(page)
+  const drag=async(from,to)=>{
+    if(mobile){
+      for(const [type,x] of [['touchStart',from],['touchMove',to],['touchEnd',null]]){
+        await touch.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:409}]:[]})
+      }
+    }else{
+      await page.mouse.move(from,260)
+      await page.mouse.down()
+      await page.mouse.move(to,260,{steps:5})
+      await page.mouse.up()
+    }
+    await step(0)
+  }
+  const x=mobile?159:449
+  await drag(x,x+63)
+  await check(true)
+  await capture('orbit')
+  await drag(x+63,x)
+  await check(false)
+  if(mobile){
+    for(const [type,x] of [['touchStart',225],['touchMove',246],['touchEnd',null]]){
+      await touch.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x:144,y:409},{x,y:409}]:[]})
+    }
+  }else await page.mouse.wheel(0,-180)
+  await page.waitForSelector('#reset-view',{state:'attached'})
+  await step(0)
+  await capture('zoom')
+  await press('#reset-view')
+  await step(0)
+  await check(false)
+  await capture('reset')
+  await drag(x,x+63)
+  await check(true)
+  await press('#next')
+  assert.equal(await page.locator('#reset-view').count(),0)
+  assert.deepEqual(await page.locator('#actions button').allTextContents(),['Fast model','Advanced model'])
+  await press('#prev')
+  await check(false)
+}
+async function workshopStop(page,press,step,dir,id){
+  const limit=await page.evaluate(()=>window.mixLimit)
+  assert(Math.abs(limit-(times[id].offset+durationOf(id)))<1/48000,`mix overran ${id}`)
+  const models=id==='task'
+  const cue=models?'Choose a model, or select Next to take the fast train.':
+    'Try another task or effort to see the route and models change. Select Next to continue.'
+  assert.equal(await page.textContent('#checkpoint'),cue)
+  await page.keyboard.press('End')
+  await press('#pause')
+  await step(15)
+  await press('#pause')
+  await step(32)
+  assert.equal(await page.getAttribute('body','data-shot'),id)
+  assert.equal(await page.textContent('#caption'),'')
+  assert.equal(await page.locator('#next.waiting').count(),1)
+  await page.screenshot({path:`output/${dir}/${models?'models':'diagram'}.jpg`,quality:94})
+  const visible=await page.locator('#labels span').evaluateAll(nodes=>nodes.every(n=>{
+    const r=n.getBoundingClientRect(),prompt=document.getElementById('checkpoint').getBoundingClientRect()
+    return r.left>=0&&r.right<=innerWidth&&r.bottom<document.getElementById('actions').getBoundingClientRect().top&&
+      (r.bottom<prompt.top||r.top>prompt.bottom)
+  }))
+  assert(visible,`${dir} ${id}: prompt or controls cover labels`)
+  if(models)return
+  assert.deepEqual(await page.locator('#actions [aria-pressed=true]').allTextContents(),['Simulator','High'])
+  for(const [button,task,level] of [[1,'Rename','High'],[5,'Rename','Max'],[2,'Simulator','Max'],[3,'Simulator','Standard'],[4,'Simulator','High']]){
+    await press(`#actions button:nth-child(${button})`)
+    await step(1)
+    const labels=await page.locator('#labels span').allTextContents()
+    assert(labels[0].startsWith(task))
+    assert.equal(labels[1],`Effort: ${level}`)
+    assert.deepEqual(await page.locator('#actions [aria-pressed=true]').allTextContents(),[task,level])
+    if(button===1)assert.match(labels[3],/Single/)
+    if(button===4)assert.match(labels[3],/Critique/)
+    assert.equal(await page.textContent('#checkpoint'),cue)
+    if(button===1)await page.screenshot({path:`output/${dir}/diagram-rename.jpg`,quality:94})
+  }
+}
+async function stopped(page,press,step,dir,id){
+  const ballot=id==='blind'
+  const shot=()=>page.getAttribute('body','data-shot')
+  const cue=ballot?'Choose A or B to continue.':'Compare scores, costs and times, or select Next to continue.'
+  await step(40)
+  assert.equal(await shot(),id)
+  assert.equal(await page.textContent('#checkpoint'),cue)
+  assert.equal(await page.isVisible('#next'),!ballot)
+  assert.equal(await page.locator('#next.waiting').count(),Number(!ballot))
+  assert.deepEqual(await page.locator('#actions button').allTextContents(),ballot?['Vote A','Vote B']:['Explore leaderboards'])
+  const row=await page.locator('#actions button').evaluateAll(list=>list.map(b=>b.getBoundingClientRect().toJSON()))
+  assert(row.every(rect=>rect.width===row[0].width&&rect.top===row[0].top&&rect.height>=44))
+  const board=await page.locator(ballot?'#demos':'#benchmark').boundingBox()
+  const prompt=await page.locator('#checkpoint').boundingBox()
+  await page.screenshot({path:`output/${dir}/${ballot?'vote':'leaderboards'}.jpg`,quality:94})
+  assert(board.y+board.height<=prompt.y||board.x+board.width<prompt.x,`${dir} ${id}: prompt covers content`)
+  await page.keyboard.press('End')
+  await press('#help')
+  assert(await page.locator('#chapters button:nth-child(8)').isDisabled())
+  if(ballot)assert(await page.locator('#chapters button:nth-child(7)').isDisabled())
+  await press('#close')
+  await page.waitForFunction(()=>context.state==='running',null,{polling:50})
+  if(ballot){
+    await page.evaluate(()=>document.activeElement.blur())
+    for(const key of ['Space','Enter','ArrowRight','ArrowDown','PageDown'])await page.keyboard.press(key)
+    await press('article:first-child .expand')
+    await page.locator('.open').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
+    await press('.open .other')
+    await press('.open .back')
+    assert.equal(await page.locator('.open').count(),0)
+    assert.doesNotMatch(await page.textContent('#demos'),/Sonnet|Fusion|credit|picked/i)
+  }else{
+    await press('#actions button')
+    assert(await page.isVisible('#results'))
+    await step(12)
+    assert.equal(await page.evaluate(()=>context.state),'running')
+    await press('#dismiss')
+  }
+  await press('#pause')
+  await step(8)
+  await press('#pause')
+  await step(8)
+  assert.equal(await shot(),id)
+  assert.equal(await page.textContent('#checkpoint'),cue)
+}
+async function stops(mobile,viewport){
+  const {page,press,step,errors}=await setup(mobile,viewport)
+  const dir=viewport?'narrow':mobile?'portrait':'desktop'
+  mkdirSync(`output/${dir}`,{recursive:true})
+  await press('#mute')
+  await press('#help')
+  await press('#chapters button:nth-child(2)')
+  for(const pick of [2,0,1]){
+    await step(times.task.duration+.01)
+    await workshopStop(page,press,step,dir,'task')
+    if(!pick)await press('#next')
+    else if(mobile)await press(`#actions button:nth-child(${pick})`)
+    else await page.keyboard.press(String(pick))
+    await step(.65)
+    assert.equal(await page.getAttribute('body','data-shot'),'dispatch')
+    assert.match(await page.textContent('#caption'),pick===2?/advanced model/:/fast train/)
+    if(pick!==1)await press('#prev')
+  }
+  await step(times.dispatch.duration)
+  assert.equal(await page.getAttribute('body','data-shot'),'elf')
+  await press('#help')
+  await press('#chapters button:nth-child(3)')
+  await press('#next')
+  await press('#next')
+  await step(durationOf('effort')+.01)
+  await workshopStop(page,press,step,dir,'effort')
+  await press('#next')
+  await step(durationOf('single')+.02)
+  assert.equal(await page.getAttribute('body','data-shot'),'cascade')
+  await press('#help')
+  await press('#chapters button:nth-child(6)')
+  for(const letter of ['A','B'])await page.frameLocator(`iframe[title$="${letter}"]`).locator('canvas').first().waitFor()
+  await step(times.blind.duration+.1)
+  await stopped(page,press,step,dir,'blind')
+  await press('#prev')
+  assert.equal(await page.getAttribute('body','data-shot'),'stadium',`${dir} Back from vote`)
+  await page.keyboard.press('End')
+  assert.equal(await page.getAttribute('body','data-shot'),'stadium')
+  await press('#next')
+  await press('#replay')
+  await step(times.blind.duration+1)
+  if(mobile)await press('#actions button:last-child')
+  else await page.keyboard.press('1')
+  assert.match(await page.textContent('#demos'),mobile?/You picked B/:/You picked A/)
+  for(const id of ['names','credits','sequence','season']) {
+    assert.equal(await page.getAttribute('body','data-shot'),id)
+    await step(durationOf(id)+.001)
+  }
+  await step(3)
+  assert.equal(await page.getAttribute('body','data-shot'),'benchmark')
+  await page.screenshot({path:`output/${dir}/scores-cc.jpg`})
+  await step(durationOf('benchmark')-3+.01)
+  await stopped(page,press,step,dir,'benchmark')
+  if(mobile)await press('#next')
+  else await page.keyboard.press('ArrowRight')
+  assert.equal(await page.getAttribute('body','data-shot'),'lights')
+  await press('#prev')
+  await step(durationOf('benchmark')+.01)
+  assert.equal(await page.textContent('#checkpoint'),'Compare scores, costs and times, or select Next to continue.')
+  await press('#actions button')
+  await press('#dismiss')
+  await press('#next')
+  assert.equal(await page.getAttribute('body','data-shot'),'lights')
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function review(mobile){
+  const {page,press,step,errors}=await setup(mobile)
+  const dir=mobile?'portrait':'desktop'
+  mkdirSync(`output/${dir}`,{recursive:true})
+  const tiles=[]
+  const width=mobile?176:400,cols=mobile?6:3,height=mobile?381:225
+  for(const {id,chapter} of tour){
+    const duration=times[id].duration
+    let last=0
+    assert.match(await page.textContent('#chapter'),new RegExp('^0'+chapter))
+    assert.equal(await page.getAttribute('body','data-shot'),id)
+    if(id==='blind'){
+      for(const letter of ['A','B'])await page.frameLocator(`iframe[title$="${letter}"]`).locator('canvas').first().waitFor({state:'attached'})
+      assert.doesNotMatch(await page.textContent('#demos'),/Sonnet|Fusion|credit|picked/i)
+      assert.deepEqual(await page.locator('.expand').allTextContents(),['Try A full size','Try B full size'])
+    }
+    if(id==='names'){
+      const text=await page.textContent('#demos')
+      assert.match(text,/Claude Sonnet 5\.5.*Fusion High/)
+      assert.match(text,/You picked A/)
+      assert.doesNotMatch(text,/credit/i)
+    }
+    if(id==='credits')assert.match(await page.textContent('#demos'),/240.*141.*99.*41\.25%/)
+    if(id==='stadium')assert(duration>=8&&duration<=10)
+    if(id==='sequence')assert.match(await page.textContent('#demos'),/Cascade.*GPT-6.1 Sol.*GPT-6 Luna.*Reviewed.*Claude Opus 5.5/)
+    if(chapter===7)assert.equal(await page.textContent('#actions'),'Explore leaderboards')
+    for(const t of shots[id]??[duration*.71]){
+      await step(t-last)
+      last=t
+      if(id==='sequence'){
+        if(t<times.sequence.cues[4][0]){
+          assert.equal(await page.locator('#demos .active:visible').count(),t>=times.sequence.cues[3][1]?3:1)
+          assert(!await page.isVisible('.receipts'))
+        }else{
+          assert(!await page.isVisible('#demos ol'))
+          assert.match(await page.innerText('.receipts'),/Sonnet 5\.5\s*240\s*credits.*Sol · Luna · Opus\s*Fusion High\s*141\s*credits/is)
+          const [left,right]=await page.locator('.receipts>div').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()))
+          assert(left.x>=0&&left.top===right.top&&left.right<right.left&&right.right<=page.viewportSize().width)
+        }
+      }
+      if(id==='benchmark'&&t>2){
+        const data=await page.locator('#benchmark i').evaluateAll(bars=>bars.map(el=>el.getBoundingClientRect().width))
+        const prices=[4.13,6.86,15.47,8.75,7.51]
+        assert.equal(data.length,prices.length)
+        prices.forEach((p,i)=>assert(Math.abs(data[i]-data[2]*p/15.47)<.1))
+        assert.equal(await page.locator('#benchmark').evaluate(el=>el.classList.contains('highlight')),t>=times.benchmark.cues[0][1])
+        assert.equal(await page.locator('#benchmark').evaluate(el=>el.style.opacity),'1')
+      }
+      const clipped=await page.locator('#labels span').evaluateAll(els=>els.filter(el=>{
+        const box=el.getBoundingClientRect()
+        return box.left<0||box.right>innerWidth||box.bottom>document.querySelector('footer').getBoundingClientRect().top
+      }).map(el=>el.textContent))
+      assert.deepEqual(clipped,[],`${id} ${t} clipped: ${clipped}`)
+      const image=await page.screenshot({path:`output/${dir}/${id}-${t.toFixed(1)}.jpg`,quality:93})
+      tiles.push({input:await sharp(image).resize(width,height).png().toBuffer(),left:tiles.length%cols*width,top:Math.floor(tiles.length/cols)*height})
+    }
+    if(id==='blind'){
+      await press('.pair article:last-child .expand')
+      await step(duration+1)
+      assert.equal(await page.getAttribute('body','data-shot'),'blind')
+      await page.keyboard.press('Escape')
+    }
+    if(times[id].breath){
+      const before=duration+1.2-.08
+      await step(before-last)
+      last=before
+      assert.equal(await page.getAttribute('body','data-shot'),id)
+      assert.equal(await page.textContent('#checkpoint'),'')
+    }
+    await step(durationOf(id)-last+.002)
+    if(id==='task'||id==='effort'){
+      await workshopStop(page,press,step,dir,id)
+      await press('#next')
+    }else if(id==='blind'||id==='benchmark'){
+      await stopped(page,press,step,dir,id)
+      await press(id==='blind'?'#actions button:first-child':'#next')
+    }
+    await step(0)
+  }
+  await sharp({create:{width:width*cols,height:height*Math.ceil(tiles.length/cols),channels:3,background:'black'}})
+    .composite(tiles).jpeg({quality:91}).toFile(`output/${dir}.jpg`)
+  assert.equal(await page.textContent('#title'),'Happy holidays!')
+  assert.equal(await page.textContent('#caption'),'')
+  await press('#mute')
+  await press('#replay')
+  const explanation=times.holiday.cues[4][0]+1
+  await step(explanation)
+  assert.equal(await page.textContent('#caption'),'I wanted to see how Astra handled 3D animation and audio production.')
+  assert.match(await page.textContent('#note'),/3D animation and audio production/)
+  await page.screenshot({path:`output/${dir}/astra-cc.jpg`,quality:94})
+  await step(turn-.4-explanation)
+  assert.match(await page.textContent('#caption'),/choice is still yours/)
+  let phase=-.4
+  for(const moment of [1,2.3,5.1,6.2]){
+    await step(moment-phase)
+    phase=moment
+    assert.equal(await page.textContent('#caption'),'')
+    assert.equal(await page.textContent('#title'),'')
+  }
+  await step(.6)
+  assert.equal(await page.textContent('#caption'),'Happy holidays!')
+  await page.screenshot({path:`output/${dir}/greeting-cc.jpg`})
+  await press('#mute')
+  await page.keyboard.press('Home')
+  await press('#next')
+  await openingReview(page,press,step,mobile)
+  await press('#mute')
+  await step(times.parcel.marks.one+.47)
+  assert.match(await page.textContent('#caption'),/Did I say one/)
+  await step(7)
+  assert.equal(await page.locator('#labels span').count(),6)
+  await page.keyboard.press('r')
+  await step(times.parcel.marks.one+.47)
+  assert.match(await page.textContent('#caption'),/Did I say one/)
+  assert.equal(await page.locator('#labels span').count(),0)
+  await step(7)
+  assert.equal(await page.locator('#labels span').count(),6)
+  await press('#next')
+  await press('#actions button:nth-child(2)')
+  await step(.7)
+  assert.match(await page.textContent('#caption'),/advanced model/)
+  await step(4)
+  assert.match(await page.textContent('#kicker'),/Advanced model/)
+  await page.keyboard.press('r')
+  await step(1)
+  assert.equal(await page.textContent('#title'),'')
+  const chapter=async n=>{await press('#help');await press(`#chapters button:nth-child(${n})`);await step(.1)}
+  await chapter(3)
+  await press('#next')
+  const spread=selector=>page.locator(selector).evaluateAll(nodes=>{
+    const xs=nodes.map(node=>node.getBoundingClientRect().x)
+    return Math.max(...xs)-Math.min(...xs)
+  })
+  await step(0)
+  const wide=await spread('#labels .meter')
+  const gaugeNames=['Reasoning','Code generation','Debugging','Tool use']
+  let last=0
+  for(const [i,name] of ['reasoning','code','debug','tools','find','edit','rules','generate','faults','test'].entries()){
+    const t=times.gauges.marks[name]+.35
+    await step(t-last)
+    last=t
+    assert.deepEqual(await page.locator('#labels span').allTextContents(),gaugeNames)
+    assert.equal(await page.textContent('#labels .active span'),gaugeNames[[0,1,2,3,3,1,0,1,2,3][i]])
+    const rows=await page.locator('#labels span').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().top))
+    assert(Math.abs(rows[0]-rows[1])<32&&Math.abs(rows[2]-rows[3])<32)
+    assert.equal(rows[2]-rows[0]>100,mobile)
+    if(i===1)await page.screenshot({path:`output/${dir}/cc-gauges.jpg`})
+    if(name==='debug'){
+      const push=await spread('#labels .meter')/wide-1
+      console.log(dir,'gauge push',push)
+      assert(push>.09&&push<.25,`gauge push: ${push}`)
+      await page.keyboard.press('p')
+      const still=await spread('#labels .meter')
+      await step(4)
+      assert.equal(await spread('#labels .meter'),still)
+      await page.keyboard.press('p')
+    }
+  }
+  assert.match(await page.textContent('#title'),/Football/)
+  await press('#actions button:first-child')
+  await step(.1)
+  assert.match(await page.textContent('#title'),/userName/)
+  await press('#next')
+  await step(times.effort.marks.route)
+  await page.screenshot({path:`output/${dir}/desk-linked.jpg`})
+  const midway=(times.effort.marks.route+times.effort.marks.steps)/2
+  await step(midway-times.effort.marks.route)
+  const close=await spread('#labels div')
+  await step(times.effort.duration-midway)
+  const pull=1-await spread('#labels div')/close
+  console.log(dir,'junction pullback',pull)
+  assert(pull>.06&&pull<.19,`junction pullback: ${pull}`)
+  const compareRoutes=async(task,workflow,model)=>{
+    await press(`#actions button:nth-child(${task})`)
+    await step(.05)
+    assert.equal(await page.textContent('#actions button:nth-child(4)[aria-pressed=true]'),'High')
+    const outputs=await page.locator('#labels .choice span').allTextContents()
+    assert.equal(outputs[0],`Workflow\n${workflow}`)
+    assert.match(outputs[1],model)
+    await page.screenshot({path:`output/${dir}/cc-${workflow}.jpg`})
+  }
+  await compareRoutes(1,'Single',/A · medium/)
+  await compareRoutes(2,'Critique',/C · deep draft.*B · high review.*C · deep revision/s)
+  await cameraReview(page,press,step,mobile)
+  await press('#actions button:last-child')
+  assert.equal(await page.textContent('#actions button:last-child[aria-pressed=true]'),'Max')
+  await press('#next')
+  await press('#actions button:nth-child(2)')
+  await press('#actions button:last-child')
+  await step(9.4)
+  assert.match(await page.textContent('#note'),/Accepted/)
+  await press('#actions button:last-child')
+  await step(9.4)
+  assert.match(await page.textContent('#note'),/Escalated/)
+  await step(times.cascade.duration-9.4+.01)
+  await step(.1)
+  assert.equal(await page.textContent('#title'),'Critique')
+  await step(7.5)
+  assert.deepEqual(await page.locator('#labels span').allTextContents(),['Original author','Reviewer'])
+  assert.match(await page.textContent('#note'),/Feedback returns/)
+  await step(2.3)
+  assert.match(await page.textContent('#note'),/original author revises/)
+  await chapter(5)
+  await press('#actions button:nth-child(2)')
+  await step(.01)
+  assert.equal(await page.textContent('#title'),'Heatmap')
+  await press('#actions button:first-child')
+  await step(.01)
+  assert.equal(await page.textContent('#title'),'Formations')
+  await press('#actions button:last-child')
+  await step(4)
+  assert.match(await page.textContent('#title'),/Level/)
+  await page.locator('#camera-status').filter({hasText:/./}).waitFor({state:'hidden'})
+  const {width:w,height:h}=page.viewportSize()
+  if(mobile){
+    const touch=await page.context().newCDPSession(page)
+    for(const [type,touchPoints] of [['touchStart',[{x:141,y:417}]],['touchMove',[{x:202,y:360}]],
+      ['touchStart',[{x:202,y:360},{x:278,y:468}]],['touchMove',[{x:175,y:335},{x:291,y:491}]],['touchEnd',[]]]){
+      await touch.send('Input.dispatchTouchEvent',{type,touchPoints})
+    }
+  }else{
+    await page.mouse.move(w*.46,h*.5)
+    await page.mouse.down()
+    await page.mouse.move(w*.71,h*.43,{steps:5})
+    await page.mouse.up()
+  }
+  await step(.1)
+  await page.screenshot({path:`output/${dir}/orbit.jpg`})
+  await page.locator('input[type=range]').focus()
+  await page.keyboard.press('End')
+  await step(.1)
+  assert.match(await page.textContent('#title'),/^After/)
+  await press('#actions button:first-of-type')
+  await step(.1)
+  assert.equal(await page.inputValue('input'),'0')
+  await press('#actions button:last-of-type')
+  await step(3.7)
+  assert.equal(await page.textContent('#title'),'Goal!')
+  await chapter(5)
+  await press('#prev')
+  await step(1.4)
+  assert.equal(await page.textContent('#caption'),'Wait… can you hear that?')
+  await page.keyboard.press('p')
+  assert.equal(await page.getAttribute('#pause','aria-label'),'Play')
+  await step(7)
+  assert.equal(await page.getAttribute('body','data-shot'),'tunnel')
+  assert.equal(await page.textContent('#caption'),'Wait… can you hear that?')
+  await press('#pause')
+  await step(times.tunnel.duration-1.41)
+  assert(Number(await page.locator('#stage').evaluate(el=>el.style.opacity))>=.4)
+  await step(.02)
+  await step(.45)
+  assert.equal(await page.getAttribute('body','data-shot'),'stadium')
+  assert.equal(await page.textContent('#caption'),'Boxing Day. One pass. One chance.')
+  await chapter(6)
+  for(const letter of ['A','B'])await page.frameLocator(`iframe[title$="${letter}"]`).locator('canvas').first().waitFor()
+  await page.locator('#camera-status').filter({hasText:/./}).waitFor({state:'hidden'})
+  const invitation=times.blind.cues[1][0]+.8
+  const tops=()=>page.locator('.pair article').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().top))
+  const resting=await tops()
+  await step(invitation-.1)
+  assert.equal(await page.textContent('#caption'),'Select either one to open it full size and try it yourself.')
+  const raised=await tops()
+  assert(raised.every((top,i)=>resting[i]-top>4.8))
+  assert(await page.locator('#demos').evaluate(e=>e.getBoundingClientRect().bottom<document.getElementById('caption').getBoundingClientRect().top))
+  await page.screenshot({path:`output/${dir}/invitation.jpg`})
+  const formations=[]
+  const progress=()=>page.locator('#progress').evaluate(e=>e.style.width)
+  const heldAt=await progress()
+  if(mobile)await press('.pair article:first-child>div')
+  else{
+    await page.locator('.expand').first().focus()
+    await page.keyboard.press('Space')
+  }
+  await page.waitForTimeout(430)
+  for(const [i,letter] of ['A','B'].entries()){
+    const panel=`article:nth-child(${letter==='A'?1:2})`
+    const app=page.frameLocator(`${panel} iframe`)
+    await app.locator('canvas').first().waitFor()
+    assert.equal(await page.locator('.open').count(),1)
+    assert.equal(await page.textContent('.open section strong'),letter)
+    assert.equal(await page.textContent('.open .back'),'← Back to comparison')
+    assert.equal(await page.textContent('.open .other'),'Try the other app')
+    await step(20)
+    assert.equal(await progress(),heldAt)
+    assert.equal(await page.locator('#demos [role=alert]').count(),0)
+    const formation=app.locator('select').first()
+    const value=await formation.evaluate(el=>el.options[el.selectedIndex===1?2:1].value)
+    await formation.selectOption(value)
+    formations.push([formation,value])
+    await formation.locator('option:checked').filter({hasText:value}).waitFor({state:'attached'})
+    assert.equal(await formation.inputValue(),value)
+    await app.getByRole('button',{name:/pause/i}).first().click()
+    await app.getByRole('button',{name:/^(▶ )?play( simulation)?$/i}).first().waitFor()
+    await page.screenshot({path:`output/${dir}/app-${letter}.jpg`})
+    await press('.open .other')
+    assert.equal(await page.textContent('.open section strong'),i?'A':'B')
+  }
+  await press('.open .back')
+  for(const [formation,value] of formations)assert.equal(await formation.inputValue(),value)
+  assert.equal(await page.getAttribute('body','data-shot'),'blind')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.keyboard.press('p')
+  await press('article:last-child .expand')
+  assert.equal(await page.locator('.open').evaluate(e=>e.getAnimations().length),0)
+  await press('.open .back')
+  assert.equal(await page.getAttribute('#pause','aria-label'),'Play')
+  await page.keyboard.press('p')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  const pick=mobile?'B':'A'
+  await press(`#actions button:nth-child(${mobile?2:1})`)
+  await step(1)
+  assert.match(await page.textContent('#demos'),new RegExp(`You picked ${pick}`))
+  assert.doesNotMatch(await page.textContent('#demos'),/credits/)
+  await page.keyboard.press('p')
+  await page.waitForFunction(()=>context.state==='suspended',null,{polling:50})
+  await step(times.names.duration+1)
+  assert.equal(await page.getAttribute('body','data-shot'),'names')
+  await page.keyboard.press('p')
+  await page.waitForFunction(()=>context.state==='running',null,{polling:50})
+  await step(times.names.duration-.99)
+  await step(.2)
+  assert.match(await page.textContent('#demos'),/240.*141/)
+  await press('#next')
+  await step(times.sequence.cues[4][0]+.47)
+  assert.equal(await page.textContent('#caption'),'Three models cost less than one?')
+  await step(2.4)
+  assert.equal(await page.textContent('#caption'),'This time, yes.')
+  await step(2.6)
+  assert.equal(await page.textContent('#caption'),'What matters is how much work each model does, and what that work costs.')
+  await page.screenshot({path:`output/${dir}/receipts-cc.jpg`})
+  await chapter(7)
+  await step(5.3)
+  await page.screenshot({path:`output/${dir}/board-explore.jpg`})
+  await press('#actions button')
+  assert.equal(await page.isVisible('#results'),true)
+  assert.equal(await page.locator('#results tbody tr').count(),9)
+  assert.equal(await page.textContent('.snapshot + p'),'How do you compare coding agents fairly? Give them the same tasks, run each setup several times, then compare the quality of the work and the cost.')
+  assert.equal(await page.textContent('.attribution'),'Published by Artificial Analysis and Terminal-Bench.')
+  assert.deepEqual(await page.locator('.attribution a').evaluateAll(els=>els.map(a=>a.href)),['https://artificialanalysis.ai/agents/coding-agents','https://www.tbench.ai/'])
+  assert.equal(await page.locator('#results a').count(),5)
+  assert.deepEqual(await page.locator('#index-scores tbody tr').evaluateAll(rows=>rows.map(row=>[...row.cells].slice(1).map(c=>c.textContent))),[
+    ['60.1','$4.13','29.8'],['58.6','$6.86','30.5'],['58.5','$15.47','53.3'],['58.4','$8.75','54.9'],['58.2','$7.51','31.3']
+  ])
+  assert.match(await page.textContent('#terminal-scores'),/71\.2% ±2\.9.*1,987\.33.*68\.2% ±2\.1.*1,653\.02.*65\.8% ±3\.1.*4,718\.65.*65\.8% ±2\.8.*16,492\.76/s)
+  assert(await page.locator('#results').evaluate(el=>el.scrollWidth<=el.clientWidth))
+  const fits=selector=>page.locator(selector).evaluate(el=>el.getBoundingClientRect().bottom<=document.getElementById('results').getBoundingClientRect().bottom)
+  assert(await fits('#index-scores'),'all five configurations visible on opening')
+  if(mobile)await page.waitForTimeout(350)
+  await page.screenshot({path:`output/${dir}/sources.jpg`})
+  const scrollTo=selector=>page.locator(selector).evaluate(e=>e.scrollIntoView({block:'start'}))
+  await scrollTo('#overall')
+  await page.screenshot({path:`output/${dir}/standings.jpg`})
+  if(mobile){
+    await press('#frontier')
+    assert(await fits('#comparison'),'tapping a low tab brings the comparison into view')
+  }
+  const standings=await page.textContent('#index-scores')
+  const coords=()=>page.locator('#plot').evaluate(plot=>{
+    const rect=plot.getBoundingClientRect()
+    return [...plot.querySelectorAll('button')].map(button=>{
+      const dot=button.getBoundingClientRect()
+      return [
+        (3+13*(dot.left+dot.width/2-rect.left-plot.clientLeft)/(rect.width-plot.clientLeft)).toFixed(2),
+        (60.5-2.5*(dot.top+dot.height/2-rect.top)/(rect.height-parseFloat(getComputedStyle(plot).borderBottomWidth))).toFixed(1)
+      ]
+    })
+  })
+  const leaders=await page.locator('#index-scores tbody tr').evaluateAll(rows=>rows.map(row=>[...row.cells].map(c=>c.textContent)))
+  for(const [tab,values,rank,gap,rival,metrics] of [
+    ['terminal',[71.21,65.15,64.14,64.14,62.63],1,'6.06 percentage points ahead of','Neon Xhigh','$6.86 · 30.5 min'],
+    ['frontier',[49.18,48.74,45.78,44.30,43.03],3,'3.40 percentage points behind','Fable 5.2 Xhigh','$15.47 · 53.3 min'],
+    ['atlas',[68.28,67.74,63.44,62.10,61.83],3,'4.84 percentage points behind','Devin Fusion CLI','$8.75 · 54.9 min']
+  ]){
+    await scrollTo('#breakdown')
+    const tabTop=(await page.locator('#'+tab).boundingBox()).y
+    await press('#'+tab)
+    assert.equal(await page.getAttribute('#'+tab,'aria-selected'),'true')
+    assert.equal(await page.textContent('#index-scores'),standings)
+    assert.equal(await page.getAttribute('#component','aria-labelledby'),tab)
+    assert.deepEqual(await page.locator('#component-scores strong').allTextContents(),values.map(x=>x.toFixed(2)+'%'))
+    assert.deepEqual(await page.locator('#component-scores li').evaluateAll(els=>els.map(e=>e.value)),values.map(x=>values.indexOf(x)+1))
+    assert.equal(await page.textContent('#component-scores .fusion span'),`${rank}. Fusion Max`)
+    assert.deepEqual(await page.locator('#component-scores i').evaluateAll(els=>els.map(e=>parseFloat(e.style.width))),values)
+    assert.equal((await page.locator('#'+tab).boundingBox()).y,tabTop)
+    assert.equal(await page.isVisible('#official'),true)
+    assert.doesNotMatch(await page.textContent('#component-scores'),/USD|cost|\$| min/)
+    assert((await page.textContent('#takeaway')).includes(`${values[rank-1].toFixed(2)}%, ${gap} ${rival}.`))
+    const [price,minutes]=metrics.split(' · ')
+    assert.equal(await page.textContent('#comparison'),`Across the full index, ${rival} averaged ${price} and ${parseFloat(minutes)} active minutes per task versus $4.13 and 29.8 active minutes for Fusion Max.`)
+    assert.equal(await page.getAttribute('#plot .rival','data-label'),rival)
+    assert.deepEqual(await coords(),leaders.map(([,score,cost])=>[cost.slice(1),score]))
+    assert(await fits('#point-info'),`index plot and point data visible with ${tab}`)
+    assert(await fits('#comparison'),`whole-index comparison visible alongside ${tab}`)
+    assert.equal(await page.evaluate(()=>context.state),'running')
+    if(mobile)await page.waitForTimeout(350)
+    await page.screenshot({path:`output/${dir}/${tab}.jpg`})
+    if(tab==='terminal'){
+      for(const [i,[name,score,cost,time]] of leaders.entries()){
+        await press(`#plot button:nth-of-type(${i+1})`)
+        const text=await page.textContent('#point-info')
+        assert(text.includes(name.replace('★ #1 ','').split(' ').slice(0,2).join(' ')))
+        assert(text.includes(`${score} points · ${cost} · ${time} active min/task`))
+        assert(await fits('#point-info'))
+      }
+      await page.screenshot({path:`output/${dir}/point.jpg`})
+      await page.locator('#plot button:last-of-type').focus()
+      await page.keyboard.press('ArrowRight')
+      assert.match(await page.textContent('#point-info'),/Fusion Max/)
+      await page.locator('#plot button:nth-of-type(4)').focus()
+      await page.keyboard.press('Enter')
+      assert.match(await page.textContent('#point-info'),/Devin Fusion CLI/)
+      await scrollTo('#official')
+      await page.screenshot({path:`output/${dir}/official.jpg`})
+    }
+  }
+  await page.locator('#atlas').focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.getAttribute('#terminal','aria-selected'),'true')
+  await step(10)
+  assert.equal(await page.getAttribute('body','data-shot'),'benchmark')
+  await press('#dismiss')
+  await page.keyboard.press('p')
+  await press('#actions button')
+  await press('#dismiss')
+  assert.equal(await page.evaluate(()=>context.state),'suspended')
+  await page.keyboard.press('p')
+  await press('#replay')
+  await step(3.1)
+  assert.equal(await page.isVisible('#benchmark'),true)
+  assert.match(await page.textContent('#caption'),/least per task among the top five/)
+  await page.screenshot({path:`output/${dir}/cost-explore.jpg`})
+  if(!mobile){
+    const popup=page.waitForEvent('popup')
+    await page.keyboard.press('v')
+    const presenter=await popup
+    assert.match(await presenter.textContent('#sound'),/^Unmute/)
+    await presenter.click('#sound')
+    assert.equal(await page.textContent('#caption'),'')
+    assert.equal(await page.getAttribute('#mute','aria-pressed'),'false')
+    await presenter.keyboard.press('m')
+    assert.match(await page.textContent('#caption'),/least per task/)
+    await step(35)
+    assert.equal(await page.isVisible('#benchmark'),true)
+    await presenter.getByText('Next',{exact:true}).click()
+    await step(.1)
+    assert.match(await presenter.textContent('h2'),/last lever/i)
+    await chapter(6)
+    assert.equal(await presenter.textContent('p'),book.find(e=>e.id==='blind').lines.map(l=>l[0]).join(' '))
+    await press('article:first-child .expand')
+    await step(30)
+    assert(await presenter.locator('body').evaluate(e=>e.inert))
+    await press('.open .other')
+    await press('.open .back')
+    assert.equal(await page.getAttribute('body','data-shot'),'blind')
+    await step(times.blind.duration+8)
+    assert(await presenter.getByText('Next',{exact:true}).isDisabled())
+    assert.equal(await presenter.textContent('strong'),'Choose A or B to continue.')
+    await press('#actions button:last-child')
+    await step(times.names.duration+1)
+    assert.equal(await page.getAttribute('body','data-shot'),'credits')
+    await presenter.getByText('Next',{exact:true}).click()
+    await step(times.sequence.duration-.5)
+    assert.match(await presenter.textContent('p'),/Three models cost less than one\? This time, yes\. What matters is how much work each model does, and what that work costs\./)
+    assert.equal(await page.isVisible('.receipts'),true)
+    await presenter.close()
+    await page.keyboard.press('b')
+    assert.equal(await page.isVisible('#black'),true)
+    await page.keyboard.press('b')
+    assert.equal(await page.isVisible('#black'),false)
+  }
+  assert.deepEqual(errors,[])
+  if(process.argv.includes('--sheets'))await sheets(dir,mobile)
+  console.log(dir,'passed')
+  await page.close()
+}
+async function checkSound(engine,autoplay,mobile){
+  const dir=mobile?'portrait':'desktop'
+  const viewport=mobile?{width:390,height:844}:{width:960,height:540}
+  for(const muted of [false,true]){
+    const page=await engine.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+    const errors=monitor(page)
+    // Meter the real destination, not the intended button or gain value.
+    await page.addInitScript(()=>{
+      const connect=AudioNode.prototype.connect,start=AudioBufferSourceNode.prototype.start
+      const probe=window.probe={outputs:0,readings:0}
+      AudioNode.prototype.connect=function(target,...rest){
+        if(target===this.context.destination){
+          probe.outputs++
+          probe.ctx=this.context
+          const meter=this.context.createAnalyser()
+          meter.fftSize=32768
+          connect.call(this,meter)
+          const pcm=new Float32Array(meter.fftSize)
+          probe.rms=()=>{
+            meter.getFloatTimeDomainData(pcm)
+            return Math.sqrt(pcm.reduce((sum,v)=>sum+v*v,0)/pcm.length)
+          }
+        }
+        return connect.call(this,target,...rest)
+      }
+      AudioBufferSourceNode.prototype.start=function(...args){
+        if(this.buffer?.duration>120){
+          probe.readings++
+          probe.origin=this.context.currentTime
+        }
+        return start.apply(this,args)
+      }
+    })
+    await page.goto(url)
+    await page.waitForSelector('#play:enabled',{timeout:90000})
+    const press=selector=>mobile?page.tap(selector):page.click(selector)
+    const meter=()=>page.evaluate(()=>probe.rms())
+    const capture=key=>page.screenshot({path:`output/${dir}/sound-${key}.jpg`,quality:94})
+    await page.waitForTimeout(1200)
+    const intro=await meter()
+    assert.equal(await page.evaluate(()=>probe.ctx.state),autoplay?'running':'suspended')
+    assert.equal(await page.evaluate(()=>probe.readings),0)
+    assert(autoplay?intro>.0001&&intro<.055:intro===0,`globe level ${intro}`)
+    if(muted){
+      await capture('globe')
+      await press('#mute')
+      await page.waitForTimeout(850)
+      assert.equal(await meter(),0)
+      assert.match(await page.textContent('#loading'),/Muted · Captions on/)
+      await capture('muted')
+    }
+    if(mobile)await press('#play')
+    else await page.keyboard.press('Space')
+    await page.waitForFunction(()=>probe.ctx.currentTime-probe.origin>2.3,null,{polling:40,timeout:20000})
+    const during=await meter()
+    assert(muted?during===0:during>.01,`first line level ${during}`)
+    await page.keyboard.press('p')
+    await page.waitForFunction(()=>probe.ctx.state==='suspended',null,{polling:40})
+    await page.keyboard.press('c')
+    assert.equal(await page.textContent('#caption'),muted?times.globe.lines[0][0]:'')
+    if(muted)await capture('line')
+    await page.keyboard.press('m')
+    assert.equal(await page.textContent('#caption'),muted?'':times.globe.lines[0][0])
+    assert.equal(await page.evaluate(()=>probe.ctx.state),'suspended')
+    await page.keyboard.press('p')
+    await page.waitForTimeout(980)
+    const after=await meter()
+    assert(muted?after>.001:after===0,`resumed level ${after}`)
+    await page.waitForSelector('body[data-shot=parcel]',{state:'attached',timeout:8000})
+    assert.deepEqual(await page.evaluate(()=>[probe.outputs,probe.readings]),[1,1])
+    if(muted){
+      await press('#help')
+      await press('#chapters button:nth-child(7)')
+      await press('#next')
+      await page.waitForSelector('body[data-shot=benchmark] #checkpoint:not(:empty)',{timeout:18000})
+      assert(await meter()>.0001,'live score should continue at the stop')
+      await press('#mute')
+      await page.waitForTimeout(850)
+      assert.equal(await meter(),0)
+      await page.keyboard.press('m')
+      await page.waitForTimeout(900)
+      assert(await meter()>.0001,'unmute should restore live music')
+      assert.equal(await page.getAttribute('body','data-shot'),'benchmark')
+    }
+    assert.deepEqual(errors,[])
+    console.log(dir,{autoplay,muted,intro,during,after})
+    await page.close()
+  }
+}
+async function captionReview(width,height){
+  const {page,step,errors}=await setup(width<900,{width,height})
+  const dir=`output/cc-${width}`
+  mkdirSync(dir,{recursive:true})
+  const geometry=()=>page.evaluate(()=>{
+    const c=document.getElementById('caption').getBoundingClientRect()
+    const boxes=[...document.querySelectorAll('footer button,footer input')].filter(b=>!b.hidden)
+      .map(b=>b.getBoundingClientRect())
+    const intersects=r=>c.height&&r.top<c.bottom&&r.bottom>c.top&&r.left<c.right&&r.right>c.left
+    const content=[...document.querySelectorAll('#labels span,#demos .pair,#benchmark')].filter(el=>el.offsetWidth&&intersects(el.getBoundingClientRect()))
+    return {bounds:boxes.map(b=>[b.x,b.y,b.width,b.height]),overlap:boxes.some(intersects),
+      covered:content.map(n=>n.id||n.className||n.textContent),caption:c.height}
+  })
+  let checked=0
+  const collisions=[]
+  for(const {id} of tour){
+    assert.equal(await page.getAttribute('body','data-shot'),id)
+    await step(0)
+    const base=await geometry()
+    assert.equal(base.caption,0)
+    let last=0
+    const inspect=async key=>{
+      const sample=await geometry()
+      assert.deepEqual(sample.bounds,base.bounds,`${width} ${id} ${key}: controls moved`)
+      assert(!sample.overlap,`${width} ${id}: captions cover controls`)
+      assert(sample.bounds.every(([x,y,w,h])=>x>=0&&x+w<=width+1&&y>=0&&y+h<=height+1),`${width} ${id}: controls outside viewport`)
+      if(sample.covered.length)collisions.push(`${id} ${key}: ${sample.covered.join(', ')}`)
+      if((['task','effort','blind','benchmark'].includes(id)&&['1','3','end'].includes(key))||sample.covered.length)
+        await page.screenshot({path:`${dir}/${id}-${key}.jpg`,quality:92})
+      checked++
+    }
+    await page.keyboard.press('m')
+    for(const [i,[a,b]] of times[id].cues.entries()){
+      const middle=(a+b)/2
+      await step(middle-last)
+      assert(await page.textContent('#caption'),`${id} missing muted caption`)
+      await inspect(String(i+1))
+      if(!i){
+        await page.keyboard.press('m')
+        await step(0)
+        assert.equal(await page.textContent('#caption'),'')
+        await inspect('off')
+        await page.keyboard.press('m')
+      }
+      last=b+.01
+      await step(last-middle)
+      await inspect(`gap${i}`)
+    }
+    await page.keyboard.press('m')
+    if(['task','effort','blind','benchmark'].includes(id)){
+      await step(durationOf(id)-last+.05)
+      await inspect('end')
+    }
+    if(id!=='holiday')await page.keyboard.press(id==='blind'?'1':'ArrowRight')
+  }
+  console.log(width,height,checked,'samples, 0px button movement')
+  assert.deepEqual(collisions,[])
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function film(){
+  const {page,step,press,errors,launch,quietLaunch}=await setup(false)
+  const name=soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
+  const dir=`output/${name}-frames`
+  mkdirSync(dir,{recursive:true})
+  let n=0
+  const audio=[]
+  if(captions)await page.keyboard.press('m')
+  const unmuteFrame=5*fps
+  if(controls||soundDemo){
+    const audible=soundDemo?3.5:1.75
+    while(n<fps*audible)writeFileSync(`${dir}/${n++}.jpg`,launch)
+    if(soundDemo)while(n<fps*(audible+1))writeFileSync(`${dir}/${n++}.jpg`,quietLaunch)
+    const intro=await page.evaluate(async({seconds,audible})=>{
+      const {scoreBeat,globeScore}=await import('./src/sound.js')
+      const ctx=new OfflineAudioContext(1,seconds*24000,24000)
+      const box=ctx.createGain()
+      box.connect(ctx.destination)
+      box.gain.value=globeScore.level
+      box.gain.setValueAtTime(globeScore.level,audible-.008)
+      box.gain.linearRampToValueAtTime(0,audible)
+      for(let i=0,t=globeScore.lead;t<audible;i++,t+=globeScore.interval)scoreBeat(box,t,i)
+      return Array.from((await ctx.startRendering()).getChannelData(0))
+    },{seconds:n/fps,audible})
+    audio.push(Buffer.from(Float32Array.from(intro).buffer))
+  }
+  for(const [id,start,seconds] of excerpts){
+    const frames=Math.round(fps*seconds)
+    console.log(`Rendering ${id}: ${frames} frames from ${n}`)
+    if(id==='exploreDesk'||id==='chooseModel'){
+      await step(.07)
+      assert.equal(await page.locator('#next.waiting').count(),1)
+    }else if(id!=='story'){
+      const index=tour.findIndex(e=>e.id===id)
+      const current=await page.getAttribute('body','data-shot')
+      let from=tour.findIndex(e=>e.id===current)
+      if(id==='holiday')await page.keyboard.press('End')
+      else{
+        if(from>index){await page.keyboard.press('Home');from=0}
+        for(let j=from;j<index;j++){
+          if(tour[j].id==='blind')await press('#actions button:first-child')
+          else await page.keyboard.press('ArrowRight')
+        }
+      }
+      assert.equal(await page.getAttribute('body','data-shot'),id)
+    }
+    if(['blind','names','credits'].includes(id)){
+      for(const letter of ['A','B'])await page.frameLocator(`iframe[title$="${letter}"]`).locator('canvas').first().waitFor()
+    }
+    const continuous=id==='story'||id==='cocoa'
+    let landing=id==='story'?0:tour.findIndex(e=>e.id===id)
+    const offset=times[id]?.offset??0
+    for(let i=0;i<frames;i++){
+      if(soundDemo&&id==='globe'&&i===unmuteFrame)await press('#mute')
+      if(controls&&id==='globe'){
+        if(i===36){await page.mouse.move(485,243);await page.mouse.down()}
+        if(i>=37&&i<=61)await page.mouse.move(485+30*(1-Math.cos((i-36)*Math.PI/25)),243)
+        if(i===61)await page.mouse.up()
+      }
+      if(id==='exploreDesk'){
+        if(i===fps*2)await press('#actions button:first-child')
+        if(i===fps*4)await press('#actions button:last-child')
+      }
+      if(id==='exploreDesk'||id==='chooseModel'||id==='benchmark')await page.locator('#next').evaluate((el,i)=>{
+        for(const pulse of el.getAnimations()){pulse.pause();pulse.currentTime=i*1000/24}
+      },i)
+      if(trial){
+        const frame=i-13*fps
+        if(frame===0)await press('article:first-child .expand')
+        if(frame>=0&&frame<=10)await page.locator('.open').evaluate((el,frame)=>{
+          for(const motion of el.getAnimations()){
+            motion.pause()
+            motion.currentTime=frame*1000/24
+          }
+        },frame)
+        if(frame===3*fps)await press('.open .other')
+        if(frame===trialHold*fps)await press('.open .back')
+      }
+      await step(i===0?start:1/fps)
+      if(continuous&&i/fps+offset>=times[tour[landing+1].id].offset){
+        if(['task','effort'].includes(tour[landing].id)){
+          const at=times[tour[landing+1].id].offset
+          await press('#next')
+          await step(i/fps+offset-at)
+        }
+        landing++
+        await step(0)
+        assert.equal(await page.getAttribute('body','data-shot'),tour[landing].id)
+        console.log(`Frame ${n}: ${tour[landing].id}`)
+      }
+      await page.screenshot({path:`${dir}/${n}.jpg`,quality:94,timeout:90000})
+      n++
+    }
+    if(captions){
+      audio.push(Buffer.alloc(frames*24000/fps*4))
+      continue
+    }
+    if(id==='story'||times[id]?.offset!==undefined){
+      if(continuous)assert.equal(tour[landing].id,'stadium')
+      const slice=execFileSync(ffmpeg.path,['-v','error','-ss',(offset+start).toFixed(8),'-i','audio/story.wav',
+        '-af',`aresample=24000,apad,atrim=end_sample=${frames*24000/fps},afade=t=in:d=0.012,afade=t=out:st=${frames/fps-.04}:d=0.04`,
+        '-ar','24000','-ac','1','-f','f32le','-'],{maxBuffer:20*1024*1024})
+      assert.equal(slice.byteLength,frames*24000/fps*4)
+      if(soundDemo&&id==='globe'){
+        const samples=new Float32Array(slice.buffer,slice.byteOffset,frames*24000/fps)
+        const on=unmuteFrame*24000/fps
+        samples.fill(0,0,on)
+        for(let j=0;j<192;j++)samples[on+j]*=j/192
+      }
+      audio.push(slice)
+      continue
+    }
+    const pcm=await page.evaluate(async({id,start,frames,fps,timing})=>{
+      const {scoreBeat,stageSound,scoreEnvelope}=await import('./src/sound.js')
+      const rate=24000,length=frames*rate/fps
+      const ctx=new OfflineAudioContext(1,length,rate)
+      const bus=ctx.createGain()
+      bus.connect(ctx.destination)
+      if(timing.cues.length){
+        const narrator=ctx.createBufferSource()
+        narrator.buffer=await ctx.decodeAudioData(await (await fetch(`audio/${id}.wav`)).arrayBuffer())
+        narrator.connect(ctx.destination)
+        narrator.start(0,start)
+      }
+      bus.gain.value=.15
+      for(let t=0;t<frames/fps;t+=.1){
+        const talking=timing.cues.some(([a,b])=>t+start>=a-.08&&t+start<b+.15)
+        bus.gain.setTargetAtTime(talking?.14:.47,t,talking?.035:.23)
+      }
+      if(start===0)stageSound(bus,{id,...timing},0)
+      const music=ctx.createGain()
+      music.connect(bus)
+      scoreEnvelope(music,{id,...timing},0)
+      const stop=id==='holiday'?timing.duration-3.62:frames/fps
+      for(let i=0;i*.43<stop;i++)scoreBeat(music,i*.43,i)
+      const data=(await ctx.startRendering()).getChannelData(0)
+      for(let i=0;i<length;i++)data[i]*=Math.min(1,i/480,(length-i)/1920)
+      return Array.from(data)
+    },{id,start,frames,fps,timing:times[id]??{cues:[]}})
+    const samples=Float32Array.from(pcm)
+    if(trial){
+      const cut=13*24000,back=cut+trialHold*24000
+      samples.copyWithin(back,cut)
+      samples.fill(0,cut,back)
+      for(let i=0;i<480;i++){
+        samples[cut-1-i]*=i/480
+        samples[back+i]*=i/480
+      }
+    }
+    audio.push(Buffer.from(samples.buffer))
+  }
+  assert.deepEqual(errors,[])
+  writeFileSync(`${dir}/audio.f32`,Buffer.concat(audio))
+  execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,'-f','f32le','-ar','24000','-ac','1','-i',`${dir}/audio.f32`,
+    '-t',String(n/fps),'-c:v','libx264','-crf',ending?'17':'21',...ending?[]:['-maxrate','2350k','-bufsize','3600k'],
+    '-pix_fmt','yuv420p','-c:a','aac','-ar','48000','-b:a','160k','-movflags','+faststart',`output/${name}.mp4`])
+  const sound=execFileSync(ffmpeg.path,['-v','error','-i',`output/${name}.mp4`,'-vn','-f','s16le','-ar','24000','-ac','1','-'],{maxBuffer:12*1024*1024})
+  assert(Math.abs(sound.length/48000-n/fps)<.05,'AAC and picture must finish together')
+  for(let i=0;i<n;i++)unlinkSync(`${dir}/${i}.jpg`)
+  unlinkSync(`${dir}/audio.f32`)
+  console.log('encoded',n,'frames')
+}
+async function watch(){
+  const page=await browser.newPage({viewport:{width:960,height:540}})
+  const errors=monitor(page)
+  await page.goto(url)
+  await page.waitForSelector('#play:enabled',{timeout:90000})
+  await page.keyboard.press('Space')
+  await page.waitForSelector('footer:not([hidden])')
+  await page.evaluate(()=>{
+    window.landings=[]
+    const label=document.querySelector('#chapter')
+    new MutationObserver(()=>landings.push(label.textContent)).observe(label,{childList:true})
+  })
+  for(const [id,button] of [['task','#next'],['effort','#next'],['blind','#actions button:first-child'],['benchmark','#next']]){
+    await page.waitForSelector(`body[data-shot=${id}] #checkpoint:not(:empty)`,{timeout:250000})
+    await page.waitForTimeout(1800)
+    assert.equal(await page.getAttribute('body','data-shot'),id)
+    await page.click(button)
+  }
+  await page.waitForFunction(()=>document.querySelector('#progress').style.width==='100%',null,{timeout:60000,polling:500})
+  assert.deepEqual(errors,[])
+  assert.equal(await page.textContent('#title'),'Happy holidays!')
+  const chapters=await page.evaluate(()=>landings.map(label=>Number(label.slice(0,2))))
+  assert.deepEqual(chapters,tour.slice(1).map(item=>item.chapter))
+  await page.screenshot({path:'output/real-end.jpg'})
+  console.log(`Automatic playback: ${chapters.length+1} landings, four explicit decisions, local resources only`)
+}
+async function crossing(mobile){
+  const dir=mobile?'portrait':'desktop'
+  const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:960,height:540},hasTouch:mobile,isMobile:mobile})
+  const errors=monitor(page)
+  await page.addInitScript(()=>{
+    window.readings=0
+    window.copy=[]
+    const start=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(this.buffer?.duration>5)window.readings++
+      return start.apply(this,args)
+    }
+  })
+  await page.goto(url)
+  await page.locator('#play').click({timeout:90000})
+  await page.waitForSelector('footer:not([hidden])')
+  await page.click('#mute')
+  await page.evaluate(()=>{
+    const caption=document.querySelector('#caption')
+    new MutationObserver(()=>{if(caption.textContent)window.copy.push(caption.textContent)}).observe(caption,{childList:true})
+  })
+  for(const mode of ['automatic','presenter']){
+    await page.click('#help')
+    await page.click('#chapters button:nth-child(5)')
+    let panel
+    if(mode==='presenter'){
+      const popup=page.waitForEvent('popup')
+      await page.keyboard.press('v')
+      panel=await popup
+    }
+    await page.evaluate(()=>{
+      window.readings=0
+      window.copy=[]
+      document.querySelector('#prev').click()
+    })
+    assert.equal(await page.getAttribute('body','data-shot'),'tunnel')
+    const notes=panel&&await panel.textContent('p')
+    await page.waitForTimeout(7100)
+    await page.screenshot({path:`output/${dir}/crossing-${mode}.jpg`})
+    const result=await page.evaluate(()=>[document.body.dataset.shot,document.querySelector('#stage').style.opacity,readings,copy])
+    console.log(dir,mode,result)
+    assert.deepEqual(result,['stadium','1',1,['Wait… can you hear that?','Boxing Day. One pass. One chance.']])
+    if(panel){
+      assert.equal(notes,'Wait… can you hear that?')
+      assert.match(await panel.textContent('p'),/^Boxing Day/)
+    }
+    await page.waitForSelector('body[data-shot=blind]',{state:'attached',timeout:18000})
+    await panel?.close()
+  }
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function dial(mobile){
+  const {page,step,press,errors}=await setup(mobile)
+  const dir=mobile?'portrait':'desktop'
+  await press('#help')
+  await press('#chapters button:nth-child(3)')
+  await press('#next')
+  await press('#next')
+  await step(1.9)
+  await page.screenshot({path:`output/${dir}/dial-after.jpg`,quality:95})
+  await press('#mute')
+  const width=mobile?234:400,height=mobile?506:225,cols=3
+  const tiles=[]
+  for(const [i,name] of ['Standard','High','Max'].entries()){
+    await press(`#actions button:nth-child(${i+3})`)
+    await press('#replay')
+    let last=0
+    for(const t of [.35,1.9,3.27]){
+      await step(t-last)
+      last=t
+      if(t===1.9)await page.screenshot({path:`output/${dir}/dial-${name}.jpg`,quality:95})
+      const input=await sharp(await page.screenshot()).resize(width,height).toBuffer()
+      tiles.push({input,left:tiles.length%cols*width,top:i*height})
+    }
+  }
+  await sharp({create:{width:cols*width,height:height*3,channels:3,background:'black'}})
+    .composite(tiles).jpeg({quality:94}).toFile(`output/dial-${dir}.jpg`)
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function cameraSheet(mobile,id){
+  const {page,step,press,errors}=await setup(mobile)
+  const dir=mobile?'portrait':'desktop'
+  await press('#help')
+  if(id==='cocoa'){
+    await press('#chapters button:nth-child(5)')
+    await press('#prev')
+    await press('#prev')
+  }else{
+    await press('#chapters button:nth-child(8)')
+    await press('#mute')
+  }
+  assert.equal(await page.getAttribute('body','data-shot'),id)
+  const width=mobile?230:360,height=mobile?498:203,cols=id==='cocoa'?5:4
+  const tiles=[]
+  let last=0
+  for(const t of shots[id]){
+    await step(t-last)
+    last=t
+    const input=await sharp(await page.screenshot()).resize(width,height).toBuffer()
+    tiles.push({input,left:tiles.length%cols*width,top:Math.floor(tiles.length/cols)*height})
+  }
+  await sharp({create:{width:cols*width,height:height*Math.ceil(tiles.length/cols),channels:3,background:'black'}})
+    .composite(tiles).jpeg({quality:94}).toFile(`output/${id==='cocoa'?'sip':'lights'}-${dir}.jpg`)
+  if(id==='lights'){
+    await press('#actions button')
+    await step(.45)
+    assert.equal(await page.textContent('#caption'),'One last lever.')
+    await page.keyboard.press('p')
+    const still=await page.locator('#progress').getAttribute('style')
+    await step(12)
+    assert.equal(await page.locator('#progress').getAttribute('style'),still)
+  }
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+try{
+  if(soundCheck){
+    await checkSound(browser,true,false)
+    const blocked=await chromium.launch({args:['--autoplay-policy=document-user-activation-required']})
+    try{await checkSound(blocked,false,true)}finally{await blocked.close()}
+  }else if(process.argv.includes('--cc-layout')){
+    for(const [w,h] of [[960,540],[390,844],[320,568],[812,375]])await captionReview(w,h)
+  }
+  else if(process.argv.includes('--stops')){
+    await stops(false)
+    await stops(true)
+    await stops(true,{width:320,height:568})
+  }
+  else if(process.argv.includes('--transport')){
+    await transportReview(false)
+    await transportReview(true)
+    await transportReview(true,{width:320,height:568})
+  }
+  else if(process.argv.includes('--dial')){await dial(false);await dial(true)}
+  else if(process.argv.includes('--cocoa')||process.argv.includes('--sweep')){
+    for(const mobile of [false,true])await cameraSheet(mobile,process.argv.includes('--cocoa')?'cocoa':'lights')
+  }
+  else if(process.argv.includes('--crossing')){await crossing(false);await crossing(true)}
+  else if(process.argv.includes('--watch'))await watch()
+  else if(clip)await film()
+  else {await review(false);await review(true)}
+}finally{await browser.close()}

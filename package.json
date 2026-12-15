@@ -1,0 +1,19 @@
+{
+  "name": "a-very-fusion-christmas",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "workspaces": ["apps/a", "apps/b"],
+  "scripts": {
+    "build": "npm run build --workspaces && node tools/build.js",
+    "start": "npm run build && npm run preview",
+    "preview": "python3 -m http.server 8250 --bind 127.0.0.1 --directory dist",
+    "tools": "npm ci --prefix tools && npm exec --prefix tools -- playwright install chromium",
+    "voice": "bash tools/voice.sh && node tools/heart.js",
+    "test": "node tools/review.js",
+    "test:apps": "npm test --workspaces"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  }
+}

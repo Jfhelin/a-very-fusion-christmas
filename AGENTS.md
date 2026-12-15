@@ -1,0 +1,46 @@
+# Building and reviewing the film
+
+Run commands from this repository's root. Node.js 24 with npm 11, Python 3 and a WebGL 2 browser are sufficient for the website. No service credentials, source deck, other checkout, prebuilt app bundle or voice model is needed. [Story editing guide](docs/EDITING.md) · [Sources and notices](NOTICES.md)
+
+## Static site
+
+```sh
+npm ci
+npm run build
+npm run preview
+```
+
+`npm start` combines the last two commands. Open <http://127.0.0.1:8250/a-very-fusion-christmas/>. Use HTTP, not `file://`. This is a loopback server, not a public host. To test another port, serve `dist/` there and set `PREVIEW_URL` for the review process to the complete project URL, including the trailing slash.
+
+The root npm workspace installs Three.js and both simulators. Each app keeps its own Vite/TypeScript version; both use a relative Vite base. App B bundles its heatmap worker and Latin WOFF2 fonts locally. `npm run dev -w apps/a` or `npm run dev -w apps/b` runs one app in isolation. To update locks without baking in a machine-specific registry, use `npm install --package-lock-only --omit-lockfile-registry-resolved` at the root or in `tools/`, as appropriate.
+
+[The packager](tools/build.js) stages only browser modules, HTML, CSS, approved audio, simulator builds, Three.js runtime files and licences. The **contents** of `dist/a-very-fusion-christmas/` are the Pages artifact; `index.html` must be at its root. Do not deploy `dist/` as a whole, the source branch, or `node_modules/`. No rewrite, server API, special response headers or build-time site URL is required. Keep asset URLs relative, including the worker, iframes and import map. External references in the results dialog are ordinary links, never dependencies.
+
+There is no automatic publication step. Before releasing, review the [redistribution notes](NOTICES.md). Only mark the README link live after verifying the deployed URL.
+
+## Production and tests
+
+Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, the score uses Chromium's OfflineAudioContext, and FFmpeg masters the WAVs. These dependencies never ship in the site.
+
+`npm run voice -- --check` regenerates into ignored `output/` without modifying `audio/`. It checks timings and the ten standalone WAVs exactly. For `story.wav` and `detour.wav`, it reports one-step 16-bit rounding differences in synthesized samples and fails on larger changes. Different CPU, browser or FFmpeg builds can produce different results. Keep the committed masters for exact playback. `npm run voice` **without** `--check` replaces them.
+
+With the built site running in another terminal, use the narrowest applicable review:
+
+```sh
+npm run test:apps             # independent of the server; both Vitest suites
+npm test                      # desktop and touch portrait, full-size apps, results and Presenter
+npm test -- --stops           # all four decisions, including narrow phones
+npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
+npm test -- --cc-layout       # stable buttons and captions across sizes
+npm test -- --transport       # pause, camera input, reduced motion
+npm test -- --sheets          # desktop/portrait review plus contact sheets in output/
+npm test -- --watch           # real-time run through all 24 automatic landings
+```
+
+For short narrated review clips use `npm test -- --opening`, `--desk`, `--spacing`, `--trial`, `--lights` or `--finale`, one at a time. After voice generation and the desktop review, `node tools/audition.js` compares pronunciations and `node tools/tunnel-audition.js` compares readings (add `--george` for George). Review outputs are disposable. Don't commit models, generated apps, browser captures, temporary audio, private reference material or downloaded packages.
+
+## Playback invariants
+
+- The Web Audio clock drives both picture and speech. Pause stops both. Mute shows captions and unmute rejoins the current line. Blocked autoplay must never block Play. Dragging or exploring must not change the playback mode.
+- `task` waits for Fast, Advanced or Next (Fast). `effort` waits for Next on the live diagram. `blind` requires a vote even via keyboard and Presenter; testing an app never votes. `benchmark` waits for Next even after the details dialog closes. Keep music alive at all four stops.
+- Don't split the tunnel-to-stadium passage or the names-to-bill transition. Keep the blind reveal, dated leaderboard snapshot and production-cost gag separate. Use the existing review shots as evidence, not a substitute for looking at the rendered frames.

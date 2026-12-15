@@ -1,0 +1,11 @@
+{
+  "name": "christmas-production-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
+    "@huggingface/transformers": "3.8.1",
+    "kokoro-js": "1.2.1"
+  },
+  "devDependencies": {"playwright":"1.65.2","sharp":"0.34.5"}
+}

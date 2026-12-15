@@ -1,0 +1,48 @@
+# A Very Fusion Christmas
+
+I built *A Very Fusion Christmas* because I wanted to play with 3D generation using GPT-6.3 Astra. Could I turn a PowerPoint presentation into a world you could step inside?
+
+[Play the story on GitHub Pages](https://jfhelin.github.io/a-very-fusion-christmas/) *(publication pending)* · [Run it locally](#run-it-locally)
+
+It's Christmas Eve. Santa has one parcel left. Should he give it to his fastest elf? His most experienced? Should a second elf check the work?
+
+![Santa at the snowy railway station, with a single red parcel on the train](docs/parcel.jpg)
+
+**Sorry. Did I say one?**
+
+The camera pulls back. The queue stretches up the hill. Every parcel is a software task, and every elf is a different AI model. Choosing who should handle a single rename is one thing. Now imagine doing it for every task, for thousands of developers.
+
+## From speaker notes to a railway
+
+I started with a PowerPoint deck about GitHub Copilot Fusion. I spent time rewriting the speaker notes to get clear on what I wanted people to take away. Then, in the GitHub Copilot app, Astra and I went through the slides, the notes and the animations together. We looked at what each reveal was trying to explain and turned that sequence into a story.
+
+The railway gave us a way to show the idea: **you choose the effort; Fusion chooses the workflow and the models for each step.** You can look inside the dispatch desk, change the task or the effort, and watch the route change. Later you can try two working football simulators and vote before you find out which model built which.
+
+![The train crosses the village as GitHub Copilot Fusion lights up the hillside](docs/lights.jpg)
+
+## Finding the voice
+
+We auditioned Heart and George from Kokoro on the same opening lines. I picked Heart. We generated the narration locally, tuned tricky pronunciations, and gave the camera time to land before the next sentence. The pause in “Sorry. Did I say one?” became a cue for the camera.
+
+The music box, sleigh bells, train wheels and stadium crowd are all made in code. The music dips under the voice and keeps playing while you make up your mind. Mute the sound and the captions take over.
+
+## What I'd do differently
+
+Fusion is the subject of the film. I chose **GPT-6.3 Astra** myself to help make it. I started with Medium reasoning effort and switched to Extra High when the 3D scenes weren't turning out the way I'd hoped. Those are settings for Astra's reasoning. Three.js draws the world live in your browser.
+
+I switched too early. We spent tokens polishing shots that we later changed or cut altogether. Next time I'd stay on Medium for a rough, narrated version of the whole film. Once the story and timing worked, I'd switch to Extra High for the final camera moves, lighting and sound.
+
+## Run it locally
+
+With Node.js 24, npm and Python 3 installed, run these commands from the repository root:
+
+```sh
+npm ci
+npm start
+```
+
+Open [the local railway](http://127.0.0.1:8250/a-very-fusion-christmas/) in a WebGL 2 browser. The film runs about five and a half minutes, plus four stops for you to choose or explore. Press **M** to mute and show captions, **P** to pause, or **?** for chapters and controls.
+
+The approved soundtrack and both simulator projects are here. After installation, playback needs no account, model download or external service.
+
+[Edit the story and narration](docs/EDITING.md) · [Build, test and package the site](AGENTS.md) · [Sources and notices](NOTICES.md)

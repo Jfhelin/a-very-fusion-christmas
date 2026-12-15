@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A Very Fusion Christmas</title>
+<link rel="stylesheet" href="src/style.css">
+<main>
+  <canvas id="stage" aria-label="Interactive Christmas miniature. Drag to orbit, pinch or scroll to zoom."></canvas>
+  <div id="shade"></div>
+  <div id="labels"></div>
+  <header><small id="chapter">North Pole Railway</small><h1 hidden>A Very Fusion Christmas</h1></header>
+  <nav>
+    <button id="tilt" hidden aria-label="Tilt camera" aria-pressed="false">Tilt</button>
+    <button id="mute" aria-label="Mute and show captions" aria-keyshortcuts="M" aria-pressed="false" title="Mute and show captions (M)">
+      <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.7 5.5a9 9 0 0 1 0 13"/>
+        <path class="cross" d="m16 9 6 6m0-6-6 6"/>
+      </svg>
+    </button>
+    <button id="help" aria-label="Show player controls">?</button>
+  </nav>
+  <div id="camera-status" role="status"></div>
+  <div id="start">
+    <button id="play" class="primary" disabled>▶ Play the story</button>
+    <p>Sit back and enjoy, or interact at any time.</p>
+    <small id="loading">PREPARING THE MINIATURE</small>
+  </div>
+  <aside id="info" hidden><small id="kicker"></small><h2 id="title"></h2><p id="note"></p></aside>
+  <section id="demos" hidden></section>
+  <aside id="benchmark" hidden>
+    <small>Artificial Analysis · 14 Dec 2026</small>
+    <h2>Average API cost per task</h2>
+    <p>Coding Agent Index v2.1 · Top five by score</p>
+    <ol></ol>
+    <p>USD per task, not Copilot credits.</p>
+  </aside>
+  <footer hidden>
+    <div id="caption" aria-live="polite"></div>
+    <div id="checkpoint" role="status"></div>
+    <div id="actions"></div>
+    <div id="transport">
+      <button id="prev" aria-label="Previous">‹</button>
+      <button id="replay" aria-label="Replay current scene">↻</button>
+      <button id="pause" aria-label="Pause" title="Pause (P)">Ⅱ</button>
+      <button id="next">Next ›</button>
+    </div>
+  </footer>
+  <div id="progress"></div>
+  <dialog><button id="close">Done</button><h2>Inside the globe</h2>
+    <div id="chapters"></div>
+    <p>The story plays automatically with four stops. Choose a model or select Next for the fast train. At the desk, try a task or effort, then select Next. Vote A or B in the blind trial. At the leaderboards, explore the details or select Next.</p>
+    <p>Drag to orbit, pinch or scroll to zoom. Move the mouse or tap Tilt on supported phones. Hold comfortably to start. Motion stays on this device.</p>
+    <p>Use the speaker or press M to mute and show captions. Unmute to hear the story and hide captions.</p>
+    <p>Space / Enter / → advance · ← back · Home / End first or last · R replay · P pause</p>
+    <p>V / N presenter notes · F fullscreen · B blackout · ? controls · Esc dismiss or reset view</p>
+    <p>1–5 select an action. Compare tasks at the same effort. Drag or arrow through the replay.</p>
+  </dialog>
+  <dialog id="results" aria-labelledby="result-title">
+    <div class="snapshot"><h2 id="result-title">Behind the scores</h2><small>14 Dec 2026 · Snapshot</small><button id="dismiss">Done</button></div>
+    <p>How do you compare coding agents fairly? Give them the same tasks, run each setup several times, then compare the quality of the work and the cost.</p>
+    <p class="league">You don’t have to win every match to win the league.</p>
+    <p>Of the index’s five leaders, only <strong>Fusion Max</strong> ranked in this group’s top three on all three tests. It also had the lowest average API cost and shortest average active agent time per task.</p>
+    <h3 id="overall">Artificial Analysis Coding Agent Index v2.1</h3>
+    <p id="units">Top five overall · API cost and active agent time averaged per task across the full index.</p>
+    <table id="index-scores" aria-labelledby="overall" aria-describedby="units">
+      <thead><tr><th>Configuration</th><th>Index<br>points</th><th>API cost<br>USD</th><th>Active<br>min</th></tr></thead><tbody></tbody>
+    </table>
+    <h3 id="breakdown">AA tests · among the same five</h3>
+    <div role="tablist" aria-label="Artificial Analysis components">
+      <button role="tab" id="terminal" aria-controls="component">Terminal-Bench 4.1</button>
+      <button role="tab" id="frontier" aria-controls="component">FrontierCode-AA 2.0</button>
+      <button role="tab" id="atlas" aria-controls="component">SWE-Atlas-QnA-AA</button>
+    </div>
+    <p class="attribution">Published by <a href="https://artificialanalysis.ai/agents/coding-agents" target="_blank" rel="noopener noreferrer">Artificial Analysis</a> and <a href="https://www.tbench.ai/" target="_blank" rel="noopener noreferrer">Terminal-Bench</a>.</p>
+    <div role="tabpanel" id="component" tabindex="0">
+      <div>
+        <p id="takeaway" aria-live="polite"></p>
+        <ol id="component-scores" aria-label="Scores among the five overall leaders"></ol>
+        <p id="comparison"></p>
+      </div>
+      <figure id="quality" aria-labelledby="quality-label">
+        <figcaption id="quality-label">↖ Higher score, lower cost</figcaption>
+        <div class="axis-title">Full index · points</div>
+        <div id="plot" role="group" aria-label="Select a configuration to see full-index details"></div>
+        <div>Average API cost per task (USD)</div>
+        <output id="point-info" aria-live="polite"></output>
+      </figure>
+    </div>
+    <p>322 tasks · Three equally weighted tests · <a href="https://artificialanalysis.ai/agents/coding-agents" target="_blank" rel="noopener noreferrer">Index results</a> · <a href="https://artificialanalysis.ai/methodology/coding-agents-benchmarking" target="_blank" rel="noopener noreferrer">Methodology</a></p>
+    <section id="official">
+      <h3>Official Terminal-Bench 4.1</h3>
+      <p>Separate from the AA components above. Selected Max configurations, resolution rate with 95% confidence interval and USD for the full run.</p>
+      <table id="terminal-scores">
+        <thead><tr><th>Configuration</th><th>Resolved</th><th>USD / run</th></tr></thead><tbody></tbody>
+      </table>
+      <p><a href="https://www.tbench.ai/" target="_blank" rel="noopener noreferrer">Terminal-Bench leaderboard</a></p>
+    </section>
+    <p>Source links require internet.</p>
+  </dialog>
+  <div id="black" hidden></div>
+</main>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="src/player.js"></script>
+</html>
