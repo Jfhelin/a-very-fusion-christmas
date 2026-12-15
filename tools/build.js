@@ -17,6 +17,7 @@ function stage(source, target = source) {
   copyFileSync(source, file)
 }
 stage('index.html')
+stage('media/opening.mp4')
 for (const file of globSync('src/*.{js,css}')) stage(file)
 stage('audio/times.json')
 for (const id of tracks) stage(`audio/${id}.wav`)

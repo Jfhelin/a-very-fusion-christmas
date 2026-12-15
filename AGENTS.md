@@ -14,7 +14,7 @@ npm run preview
 
 The root npm workspace installs Three.js and both simulators. Each app keeps its own Vite/TypeScript version; both use a relative Vite base. App B bundles its heatmap worker and Latin WOFF2 fonts locally. `npm run dev -w apps/a` or `npm run dev -w apps/b` runs one app in isolation. To update locks without baking in a machine-specific registry, use `npm install --package-lock-only --omit-lockfile-registry-resolved` at the root or in `tools/`, as appropriate.
 
-[The packager](tools/build.js) stages only browser modules, HTML, CSS, approved audio, simulator builds, Three.js runtime files and licences. The **contents** of `dist/a-very-fusion-christmas/` are the Pages artifact; `index.html` must be at its root. Do not deploy `dist/` as a whole, the source branch, or `node_modules/`. No rewrite, server API, special response headers or build-time site URL is required. Keep asset URLs relative, including the worker, iframes and import map. External references in the results dialog are ordinary links, never dependencies.
+[The packager](tools/build.js) stages only browser modules, HTML, CSS, approved audio, simulator builds, Three.js runtime files, licences and the README's opening MP4. The **contents** of `dist/a-very-fusion-christmas/` are the Pages artifact; `index.html` must be at its root. Do not deploy `dist/` as a whole, the source branch, or `node_modules/`. No rewrite, server API, special response headers or build-time site URL is required. Keep asset URLs relative, including the worker, iframes and import map. External references in the results dialog are ordinary links, never dependencies.
 
 [The Pages workflow](.github/workflows/pages.yml) builds from `main` on Ubuntu with Node.js 24, `npm ci` and `npm run build`. It uploads only `dist/a-very-fusion-christmas/` and deploys it to [the film's project site](https://jfhelin.github.io/a-very-fusion-christmas/) through the `github-pages` environment. The approved audio is included; the runner doesn't download models or generate speech. Documentation-only pushes skip deployment. To rebuild manually, run **Actions → Publish the film → Run workflow** on `main`. The Pages source must be **GitHub Actions**.
 
@@ -40,6 +40,8 @@ npm test -- --watch           # real-time run through all 24 automatic landings
 ```
 
 For short narrated review clips use `npm test -- --opening`, `--desk`, `--spacing`, `--trial`, `--lights` or `--finale`, one at a time. After voice generation and the desktop review, `node tools/audition.js` compares pronunciations and `node tools/tunnel-audition.js` compares readings (add `--george` for George). Review outputs are disposable. Don't commit models, generated apps, browser captures, temporary audio, private reference material or downloaded packages.
+
+To refresh the README preview, run `npm test -- --readme` against the current local build. Review the loop and the narrated cut in `output/readme/` through the first question at the station. Copy `opening.webp` to `docs/` and `opening.mp4` to `media/`, then rebuild. Only the MP4 goes to Pages, and the player loads neither file.
 
 ## Playback invariants
 

@@ -1153,6 +1153,37 @@ async function captionReview(width,height){
   assert.deepEqual(errors,[])
   await page.close()
 }
+async function readmePreview(){
+  const {page,step,errors}=await setup(false,{width:1280,height:720})
+  await page.addStyleTag({content:'main > :not(#stage){display:none!important}'})
+  const {offset,cues}=times.parcel
+  // End in the pause after "Who should handle this one?", before the first answer.
+  const frames=2*Math.round((offset+cues[0][1]+.54)*fps/2)
+  const end=frames/fps
+  assert(end<offset+cues[1][0])
+  const dir='output/readme'
+  mkdirSync(dir,{recursive:true})
+  const width=608,pageHeight=342,images=[],delay=[]
+  for(let i=0;i<frames;i++){
+    await step(i===0?0:1/fps)
+    const frame=await page.screenshot({path:`${dir}/${i}.jpg`,quality:96,timeout:90000})
+    if(i%2===0){
+      images.push(await sharp(frame).resize(width,pageHeight).raw().toBuffer())
+      delay.push(Math.round((i+2)*1000/fps)-Math.round(i*1000/fps))
+    }
+  }
+  assert.equal(await page.getAttribute('body','data-shot'),'parcel')
+  assert.deepEqual(errors,[])
+  execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,
+    '-i','audio/story.wav','-t',String(end),'-af',`afade=t=out:st=${end-.36}:d=0.36`,
+    '-vf','scale=out_color_matrix=bt709','-colorspace','bt709','-pix_fmt','yuv420p',
+    '-c:v','libx264','-preset','slow','-crf','21','-maxrate','2800k','-bufsize','4000k','-c:a','aac','-b:a','128k',
+    '-movflags','+faststart',`${dir}/opening.mp4`])
+  const raw={width,pageHeight,height:pageHeight*images.length,channels:3}
+  await sharp(Buffer.concat(images),{raw}).webp({quality:47,effort:6,loop:0,delay}).toFile(`${dir}/opening.webp`)
+  for(let i=0;i<frames;i++)unlinkSync(`${dir}/${i}.jpg`)
+  console.log(`README preview: ${frames} frames, ${end}s`)
+}
 async function film(){
   const {page,step,press,errors,launch,quietLaunch}=await setup(false)
   const name=soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
@@ -1482,6 +1513,7 @@ try{
   }
   else if(process.argv.includes('--crossing')){await crossing(false);await crossing(true)}
   else if(process.argv.includes('--watch'))await watch()
+  else if(process.argv.includes('--readme'))await readmePreview()
   else if(clip)await film()
   else {await review(false);await review(true)}
 }finally{await browser.close()}

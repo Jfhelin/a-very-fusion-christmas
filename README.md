@@ -2,11 +2,13 @@
 
 I built *A Very Fusion Christmas* because I wanted to play with 3D generation using GPT-6.3 Astra. Could I turn a PowerPoint presentation into a world you could step inside?
 
-[Play the story on GitHub Pages](https://jfhelin.github.io/a-very-fusion-christmas/) · [Run it locally](#run-it-locally)
+**[Play the story on GitHub Pages](https://jfhelin.github.io/a-very-fusion-christmas/)** · [Watch the opening with sound (8 seconds, MP4)](https://jfhelin.github.io/a-very-fusion-christmas/media/opening.mp4) · [Run it locally](#run-it-locally)
+
+What impressed me most was the 3D world Astra built. In the clip, the camera takes you inside the snow globe. In the story, you can drag to look around, scroll or pinch to zoom, and choose which workshop gets the next parcel.
+
+[![Play the interactive story: the camera moves through a snow globe to Santa and his train at the North Pole Railway](docs/opening.webp)](https://jfhelin.github.io/a-very-fusion-christmas/)
 
 It's Christmas Eve. Santa has one parcel left. Should he give it to his fastest elf? His most experienced? Should a second elf check the work?
-
-![Santa at the snowy railway station, with a single red parcel on the train](docs/parcel.jpg)
 
 **Sorry. Did I say one?**
 
