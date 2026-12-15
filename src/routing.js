@@ -62,22 +62,54 @@ const cylinders=names.map((name,i)=>{
   ball(lamp,0xffc651,0,1.85,0,.122,.113,.112,'lit')
   return {casing,fill,lamp,name}
 })
-post(dial,wood,0,1.17,0,3.34,.66,pi/2)
-post(dial,cream,0,1.17,.34,3.15,.138,pi/2)
-ring(dial,gold,0,1.17,.41,3.26)
-const needle=group(dial,0,1.17,.663)
-post(needle,gold,0,.765,0,.084,1.53)
-ball(needle,red,0,1.53,0,.166)
-post(dial,gold,0,1.17,.778,.513,.36,pi/2)
-for(let i=-14;i<=14;i++){
-  const a=i*.095
-  box(dial,wood,Math.sin(a)*2.78,1.17+Math.cos(a)*2.78,.448,.03,i%2?.127:.237,.053,-a)
+const efforts=['Standard','High','Max']
+const stopAngle=2*pi/3
+post(dial,wood,0,0,0,3.5,.66,pi/2)
+post(dial,cream,0,0,.34,3.2,.138,pi/2)
+ring(dial,gold,0,0,.41,3.34)
+function arc(radius,width,z,color,sweep=stopAngle){
+  const rim=new T.Mesh(new T.TorusGeometry(radius,width,8,96,2*sweep),new T.MeshStandardMaterial({color}))
+  rim.rotation.z=pi/2-sweep
+  rim.position.z=z
+  dial.add(rim)
 }
-for(const [i,label] of ['Standard','High','Max'].entries()){
-  const a=(i-1)*.91
-  sign(dial,label,Math.sin(a)*2.27+(i===0?.32:0),1.17+Math.cos(a)*2.27,.518,1.68,.505,'#451907',null)
+arc(2.85,.024,.42,wood,pi)
+arc(1.39,.12,.41,trim)
+arc(1.39,.078,.47,iron)
+arc(1.83,.018,.42,wood)
+const dialLabels=group(dial)
+for(let i=-20;i<=20;i++){
+  const a=i*stopAngle/20
+  const major=i%5===0
+  const length=i%20===0?.34:major?.24:.13
+  const r=1.83+length/2
+  box(dial,major?iron:wood,Math.sin(a)*r,Math.cos(a)*r,.44,major?.067:.035,length,.04,-a)
 }
-sign(dial,'FUSION',0,.09,.83,2.21,.531)
+for(const [i,label] of efforts.entries()){
+  const a=(i-1)*stopAngle
+  const x=Math.sin(a),y=Math.cos(a)
+  post(dial,iron,x*1.39,y*1.39,.51,.19,.066,pi/2)
+  post(dial,gold,x*1.39,y*1.39,.56,.12,.058,pi/2)
+  sign(dialLabels,label,(i-1)*1.38,i===1?2.47:-1.53,.46,1.54,.64,'#37140b',null)
+}
+sign(dial,'FUSION',0,-2.17,.49,1.97,.56)
+for(const s of [-1,1]){
+  for(const y of [-.3,1.34]){
+    const x=s*(y<0?2.65:2.24)
+    post(dial,gold,x,y,.46,.083,.08,pi/2)
+    box(dial,iron,x,y,.505,.112,.023,.016,s*.51)
+  }
+}
+const needle=group(dial,0,0,.66)
+post(needle,gold,0,.67,0,.135,1.34)
+for(const y of [.39,1.02])post(needle,gold,0,y,0,.186,.095)
+ball(needle,0xd51b24,0,1.39,.057,.26,.388,.26,'enamel')
+post(needle,gold,0,1.69,.057,.177,.068)
+ball(needle,0xffc264,0,1.73,.057,.125,.062,.125,'brass')
+post(dial,iron,0,0,.66,.339,.32,pi/2)
+ring(dial,gold,0,0,.826,.296)
+ball(dial,gold,0,0,.836,.226,.226,.105,'brass')
+box(dial,iron,0,0,.94,.24,.038,.017,.53)
 const decision=group(works)
 const hub=group(decision)
 for(const r of [.87,1.01])ring(hub,gold,0,0,0,r)
@@ -101,8 +133,13 @@ const examples=[
   [['Single','A · medium'],['Critique','C · deep draft\nB · high review\nC · deep revision']],
   [['Cascade','A · light draft\nB · high judge\nC · deep if needed'],['Critique','C · deep draft\nA · deep review\nC · deep revision']]
 ]
-const efforts=['Standard','High','Max']
 export const illustratedTask=(entry,t,state)=>state.task??Number(t>=entry.marks.steps-.47)
+// Interpolate the numbered stops, not the shortest arc between their angles.
+export function effortPosition(elapsed,state){
+  if(reducedMotion.matches)return state.effort
+  const {from,at,duration}=state.effortMove??{from:state.effort===0?1:0,at:.2,duration:1.54}
+  return mix(from,state.effort,ease(elapsed,at,at+duration))
+}
 function junction(shot,t,entry,state,hint){
   const {portrait,eye,at,tags}=shot
   const task=illustratedTask(entry,t,state)
@@ -128,11 +165,12 @@ function junction(shot,t,entry,state,hint){
   })
   meter.position.copy(ports[0])
   meter.scale.setScalar(.32)
-  dial.position.copy(ports[1]).add(new V(0,-.51,0))
-  dial.scale.setScalar(.268)
+  dial.position.copy(ports[1])
+  dial.position.y-=.27
+  dial.scale.setScalar(.294)
   const above=new V(0,1.02,.2)
   tags.push([task?'Simulator':'Rename + docs',ports[0].clone().add(above),'small'])
-  tags.push([`Effort: ${efforts[state.effort]}`,ports[1].clone().add(above),'small'])
+  tags.push([`Effort: ${efforts[state.effort]}`,ports[1].clone().add(new V(0,1.16,.2)),'small'])
   tags.push(['Fusion',centre,'gold'])
   tags.push([`Workflow\n${workflow}`,ports[2],'choice'])
   tags.push([`Model & reasoning\n${models}`,ports[3],'choice'])
@@ -173,7 +211,11 @@ export function clockwork(shot,entry,t,u,state,hint){
   dial.scale.setScalar(1)
   meter.position.set(0,0,0)
   meter.scale.setScalar(1)
-  needle.rotation.z=(1-state.effort)*.91+.88*(1-ease(t,.2,1.74))
+  if(dial.visible){
+    dialLabels.visible=!decision.visible
+    needle.scale.x=decision.visible?1.33:1
+    needle.rotation.z=(1-effortPosition(shot.elapsed,state))*stopAngle
+  }
   if(machine.visible){
     const dive=ease(t,entry.marks.under+.79,entry.duration)
     stick.rotation.z=mix(-.48,.27,dive)
@@ -206,10 +248,11 @@ export function clockwork(shot,entry,t,u,state,hint){
     }
   }else{
     // Lift the instrument out of the desk, leaving room for the lower plate and CC.
-    dial.position.y=portrait&&innerHeight>=690?.54:1.46
-    dial.scale.setScalar(portrait?1:.84)
-    eye.set(1.28*(1-u),3.51,portrait?Math.max(13.51,6.4/shot.aspect):8.76)
-    at.set(portrait?0:-1.24,2.26,0)
+    const compact=portrait&&innerHeight<690
+    dial.position.y=portrait?3.68:3.03
+    dial.scale.setScalar(portrait?1:.79)
+    eye.set(.68*(1-u),4.13,portrait?Math.max(compact?14.5:13.51,6.4/shot.aspect):10.8)
+    at.set(portrait?0:-1.72,portrait?(compact?2.57:3.42):2.1,0)
     hint('You choose the effort','Standard, High or Max.','GitHub Copilot Fusion')
   }
   if(!reducedMotion.matches&&meter.visible)trackDesk(shot,entry,t,decision.visible)

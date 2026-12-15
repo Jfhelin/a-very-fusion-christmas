@@ -1859,9 +1859,10 @@ async function crossing(mobile){
   assert.deepEqual(errors,[])
   await page.close()
 }
-async function dial(mobile){
-  const {page,step,press,errors}=await setup(mobile)
-  const dir=mobile?'portrait':'desktop'
+async function dial(mobile,viewport){
+  const {page,step,press,errors}=await setup(mobile,viewport)
+  const dir=viewport?'narrow':mobile?'portrait':'desktop'
+  mkdirSync(`output/${dir}`,{recursive:true})
   await press('#help')
   await press('#chapters button:nth-child(3)')
   await press('#next')
@@ -1882,6 +1883,40 @@ async function dial(mobile){
       const input=await sharp(await page.screenshot()).resize(width,height).toBuffer()
       tiles.push({input,left:tiles.length%cols*width,top:i*height})
     }
+    await step(durationOf('effort')-last+.1)
+    assert.match(await page.textContent('#labels'),new RegExp(`Effort: ${name}`))
+    await page.screenshot({path:`output/${dir}/junction-${name}.jpg`,quality:95})
+  }
+  // Track the red grip in the hero close-up, including a full throw each way.
+  if(!viewport){
+    await press('#replay')
+    await step(1.9)
+    const grip=async()=>{
+      const clip=mobile?{x:94,y:301,width:200,height:180}:{x:470,y:114,width:210,height:180}
+      const pixels=await sharp(await page.screenshot({clip})).removeAlpha().raw().toBuffer()
+      let x=0,y=0,n=0
+      for(let i=0;i<pixels.length;i+=3){
+        if(pixels[i]<140||pixels[i+1]>45||pixels[i+2]>60)continue
+        x+=i/3%clip.width
+        y+=Math.floor(i/3/clip.width)
+        n++
+      }
+      assert(n>200,'red grip is visible')
+      return [x/n,y/n]
+    }
+    const [right,low]=await grip()
+    await press('#actions button:nth-child(3)')
+    await step(.37)
+    const [middle,high]=await grip()
+    await step(.4)
+    const [left,settled]=await grip()
+    assert(left+40<middle&&middle+40<right&&high+70<low&&Math.abs(settled-low)<10,
+      `grip should travel over High: ${right},${low} → ${middle},${high} → ${left},${settled}`)
+    await press('#actions button:nth-child(5)')
+    await step(.37)
+    assert(Math.abs((await grip())[1]-high)<8)
+    await step(.4)
+    assert(Math.abs((await grip())[0]-right)<8)
   }
   await sharp({create:{width:cols*width,height:height*3,channels:3,background:'black'}})
     .composite(tiles).jpeg({quality:94}).toFile(`output/dial-${dir}.jpg`)
@@ -1950,7 +1985,7 @@ try{
     await transportReview(true)
     await transportReview(true,{width:320,height:568})
   }
-  else if(process.argv.includes('--dial')){await dial(false);await dial(true)}
+  else if(process.argv.includes('--dial')){await dial(false);await dial(true);await dial(true,{width:320,height:568})}
   else if(process.argv.includes('--cocoa')||process.argv.includes('--sweep')){
     for(const mobile of [false,true])await cameraSheet(mobile,process.argv.includes('--cocoa')?'cocoa':'lights')
   }

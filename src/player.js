@@ -1,7 +1,7 @@
 import {book,production,tracks} from './book.js'
 import {openGlobe,mute,prepare,play,pause,clock} from './sound.js'
 import {draw} from './stage.js'
-import {illustratedTask} from './routing.js'
+import {effortPosition,illustratedTask} from './routing.js'
 import {compare,highlightStep,invite} from './comparison.js'
 import {costs} from './season.js'
 import {cameraLook} from './look.js'
@@ -78,6 +78,10 @@ function act(){
   $('prev').disabled=index===0
   const {id}=here()
   function select(key,value){
+    if(key==='effort'&&value!==state.effort){
+      const at=clock(),from=paused?value:effortPosition(at,state)
+      state.effortMove={from,at,duration:.24+.25*Math.abs(value-from)}
+    }
     state[key]=value
     if(id==='effort')syncInputs()
     else act()
@@ -149,6 +153,7 @@ function go(to,reason){
   $('benchmark').hidden=entry.id!=='benchmark'
   state.scrub=null
   state.heat=null
+  state.effortMove=null
   $('chapter').textContent=`0${entry.chapter}  /  ${labels[entry.chapter]}`
   if(entry.id==='blind'||index===0)state.vote=null
   compare(entry,state,expanded=>{

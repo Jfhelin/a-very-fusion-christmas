@@ -54,6 +54,7 @@ npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
 npm test -- --cc-layout       # stable buttons and captions across sizes
 npm test -- --transport       # pause, camera input, reduced motion
 npm test -- --tilt            # phone permissions, opt-out and two-axis camera frames in both orientations
+npm test -- --dial            # effort lever travel, hero and decision views at all three stops
 npm test -- --sheets          # desktop/portrait review plus contact sheets in output/
 npm test -- --watch           # real-time run through all 24 automatic landings
 ```
