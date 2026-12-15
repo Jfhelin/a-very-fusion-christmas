@@ -30,6 +30,7 @@ With the built site running in another terminal, use the narrowest applicable re
 
 ```sh
 npm run test:apps             # independent of the server; both Vitest suites
+npm test -- --audience        # built site, intercepted counts; no server or live analytics traffic
 npm test                      # desktop and touch portrait, full-size apps, results and Presenter
 npm test -- --stops           # all four decisions, including narrow phones
 npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
