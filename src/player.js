@@ -296,7 +296,7 @@ function openMenu(){
     for(const [i,b] of $('actions').querySelectorAll('button:not(#reset-view)').entries()){
       command(b.textContent,String(i+1),()=>b.click(),scene)
     }
-  }else command('Play story','Space',start).disabled=!ready
+  }else command('Play story','→',start).disabled=!ready
   command(muted?'Unmute':'Mute + CC','M',toggleMute)
   command(document.fullscreenElement?'Exit full screen':'Full screen','F',fullscreen)
   command('Black','B').onclick=()=>openPanel(black)
@@ -438,6 +438,10 @@ try{
   openGlobe(muted)
   ready=true
   startButton.disabled=false
+  if(dialog.open){
+    shortcuts.get('arrowright').disabled=false
+    shortcuts.get('v').disabled=false
+  }
   soundControls()
 }catch(error){
   $('loading').textContent=`Unable to start: ${error.message}`

@@ -156,6 +156,35 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
   assert.deepEqual(await page.locator('#transport button').evaluateAll(nodes=>nodes.map(b=>b.id)),['prev','replay','pause','next'])
   return {page,press,step,errors,launch,quietLaunch}
 }
+async function preplayMenuReview(){
+  const page=await browser.newPage()
+  const errors=monitor(page)
+  const timings=Promise.withResolvers()
+  await page.route('**/audio/times.json',route=>timings.resolve(route))
+  await page.goto(url,{waitUntil:'commit'})
+  const request=await timings.promise
+  await page.keyboard.press('?')
+  const play=page.getByRole('button',{name:'Play story',exact:true})
+  assert(await play.isDisabled())
+  assert.equal(await play.getAttribute('aria-keyshortcuts'),'ArrowRight')
+  assert.equal(await play.locator('kbd').textContent(),'→')
+  await request.continue()
+  await page.waitForSelector('#play:enabled',{state:'attached'})
+  assert(await play.isEnabled())
+  assert(await page.getByRole('button',{name:'Presenter notes'}).isEnabled())
+  for(const key of ['Space','Enter']){
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'close')
+    await page.keyboard.press(key)
+    assert(!await page.isVisible('#controls'))
+    assert(await page.isVisible('#play'))
+    await page.keyboard.press('?')
+  }
+  await page.keyboard.press('ArrowRight')
+  await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
+  assert(!await page.isVisible('#controls'))
+  assert.deepEqual(errors,[])
+  await page.close()
+}
 async function menuReview(mobile,viewport){
   const {page,press,step,errors}=await setup(mobile,viewport)
   const key=k=>page.keyboard.press(k)
@@ -1746,6 +1775,7 @@ try{
     await stops(true,{width:320,height:568})
   }
   else if(process.argv.includes('--menu')){
+    await preplayMenuReview()
     await menuReview(false,{width:1080,height:660})
     await menuReview(true,{width:390,height:844})
     await menuReview(true,{width:320,height:568})
