@@ -20,6 +20,22 @@ The root npm workspace installs Three.js and both simulators. Each app keeps its
 
 After deployment, check the workflow's environment link and run `PREVIEW_URL=https://jfhelin.github.io/a-very-fusion-christmas/ npm test` with the review tools installed. A different deployment or fork needs its own project URL.
 
+## Audience counts
+
+In the shared [GoatCounter dashboard](https://copilot-ledger.goatcounter.com/), select a date range, filter for `a-very-fusion-christmas` and read the **total hits** for the page and events, not the site's visitor total.
+
+| Page or event | What counts |
+| --- | --- |
+| `/a-very-fusion-christmas` | The official story page opens, even if the player fails to load. |
+| `a-very-fusion-christmas/started` | Audio preparation succeeds and playback starts, including muted playback. |
+| `a-very-fusion-christmas/chapter-01-finished` | The last parcel plays through its closing pause. |
+| `a-very-fusion-christmas/chapter-02-finished` | Dispatch plays through its closing pause, on either train. |
+| `a-very-fusion-christmas/finished` | The final scene ends after all 24 main scenes have played through. The optional replay’s goal can replace the stadium finish. |
+
+Each count is attempted once per page load, not once per person. Reloads count again. Chapters are independent: jumping to Dispatch and watching it all can count for chapter 02, not chapter 01. Each required scene must reach its timed end, including at the four stops. Skips don’t count; you can replay missed scenes and finish again. Playback measures progress, not attention. Blockers, offline use or disabled JavaScript can cause undercounts.
+
+Only the top-level [published story](https://jfhelin.github.io/a-very-fusion-christmas/) sends [cookieless counts](https://www.goatcounter.com/help/pixel). Local builds, forks, embedded apps, Presenter notes and automated reviews are excluded. No third-party script, storage or identifier is used for counting. The requests send fixed paths and an event flag, never the referring URL, page parameters, votes, route, camera movement or simulator activity. Like any web request, they expose network metadata such as IP address and browser headers to [GoatCounter](https://www.goatcounter.com/help/privacy). Playback never waits for a response.
+
 ## Production and tests
 
 Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, the score uses Chromium's OfflineAudioContext, and FFmpeg masters the WAVs. These dependencies never ship in the site.
