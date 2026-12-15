@@ -12,7 +12,7 @@ const defaults={route:0,effort:1,task:null,accept:false}
 const state={...defaults,angle:0,tilt:0,zoom:1,lookX:0,lookY:0}
 let resumeAfterApp=false
 let pendingVote=false
-let index=0,running=false,ready=false,paused=false,muted=false,end=false,presenter
+let index=0,running=false,ready=false,starting=false,paused=false,muted=false,end=false,presenter
 let current=book[0]
 const here=()=>current
 const labels=['','The last parcel','Dispatch','Inside the desk','Three routes','Boxing Day','The blind trial','A season','The lights']
@@ -176,6 +176,7 @@ function soundControls(){
   $('mute').setAttribute('aria-pressed',String(muted))
   $('mute').title=muted?'Unmute and hide captions (M)':'Mute and show captions (M)'
   if(ready)$('loading').textContent=muted?'Tap or Space · Muted · Captions on':'Tap or Space · Mute for captions'
+  if(starting)$('loading').textContent=muted?'Muted · Captions on':'Tap the speaker or press M to mute'
   if(presenter&&!presenter.closed)presenter.document.getElementById('sound').textContent=$('mute').title
 }
 function toggleMute(){
@@ -187,13 +188,18 @@ function toggleMute(){
 async function start(){
   if(!ready||running)return
   ready=false
+  starting=true
   startButton.disabled=true
-  $('loading').textContent='Warming up the orchestra…'
+  startButton.textContent='Starting the story…'
+  soundControls()
   try{
     await prepare(tracks)
   }catch(error){
+    startButton.textContent='Unable to play'
     $('loading').textContent=`Audio failed: ${error.message}. Check the audio files and reload.`
     throw error
+  }finally{
+    starting=false
   }
   running=true
   $('start').hidden=true
@@ -414,7 +420,7 @@ function tick(now=0){
     if(!checkpoints[entry.id]&&index<book.length-1){go(nextIndex(),'auto');requestAnimationFrame(tick);return}
     transport()
   }
-  document.querySelector('h1').hidden=entry.chapter<5||entry.chapter===7||entry.id==='lights'
+  document.querySelector('h1').hidden=running&&(entry.chapter<5||entry.chapter===7||entry.id==='lights')
   if(entry.id==='effort')syncInputs()
   if(entry.id==='benchmark')costs(t,entry)
   if(entry.id==='blind')invite(entry.cues,t)

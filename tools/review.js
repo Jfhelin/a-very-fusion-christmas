@@ -112,7 +112,12 @@ async function controlledClock(page){
       constructor(){super();window.context=this}
       get currentTime(){return time}
       suspend(){stopped=true;return super.suspend()}
-      resume(){stopped=false;return super.resume()}
+      resume(){
+        // Skip the prelude only in frame-stepped reviews. Sound checks use real time.
+        if(!time)time=3
+        stopped=false
+        return super.resume()
+      }
     }
     window.requestAnimationFrame=fn=>frames.push(fn)
     window.advance=(dt,wallStep=dt)=>{
@@ -132,6 +137,8 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
   await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
   assert.equal(await page.getAttribute('#mute','aria-pressed'),'false')
   assert.deepEqual(await page.locator('#start button').allTextContents(),['▶ Play the story'])
+  assert(await page.isVisible('header h1'))
+  assert(await page.locator('#start p').evaluate(p=>p.getBoundingClientRect().bottom<document.getElementById('play').getBoundingClientRect().top))
   const start=await page.locator('#start button').boundingBox()
   assert(Math.abs(start.x+start.width/2-viewport.width/2)<1)
   const launch=await page.screenshot({quality:94,type:'jpeg'})
@@ -153,6 +160,8 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
   await page.waitForFunction(()=>!document.querySelector('footer').hidden||document.querySelector('#loading').textContent.includes('failed'),null,{polling:100})
   assert.equal(await page.isVisible('footer'),true,await page.textContent('#loading'))
   await step(0)
+  assert(!await page.isVisible('header h1'))
+  assert(!await page.isVisible('#start'))
   assert.deepEqual(await page.locator('#transport button').evaluateAll(nodes=>nodes.map(b=>b.id)),['prev','replay','pause','next'])
   return {page,press,step,errors,launch,quietLaunch}
 }
@@ -1141,13 +1150,47 @@ async function review(mobile){
 async function checkSound(engine,autoplay,mobile){
   const dir=mobile?'portrait':'desktop'
   const viewport=mobile?{width:390,height:844}:{width:960,height:540}
-  for(const muted of [false,true]){
+  const modes=['quick','before','during']
+  if(autoplay)modes.push('waited')
+  for(const mode of modes){
+    const muted=mode==='before'||mode==='during'
     const page=await engine.newPage({viewport,isMobile:mobile,hasTouch:mobile})
     const errors=monitor(page)
     // Meter the real destination, not the intended button or gain value.
-    await page.addInitScript(()=>{
+    await page.addInitScript(({autoplay,mode})=>{
       const connect=AudioNode.prototype.connect,start=AudioBufferSourceNode.prototype.start
-      const probe=window.probe={outputs:0,readings:0}
+      const probe=window.probe={outputs:0,readings:0,starts:0}
+      window.addEventListener('story-start',()=>probe.starts++)
+      if(mode==='quick'||mode==='during'){
+        // Sample inside the page so browser round trips cannot miss the intro.
+        document.addEventListener('click',e=>{
+          if(e.target.id!=='play')return
+          probe.pressed=probe.ctx.currentTime
+          setTimeout(()=>{
+            probe.intro=probe.rms()
+            probe.before=[probe.starts,probe.readings,document.getElementById('start').hidden]
+            if(mode==='during'){
+              probe.mutedAt=probe.ctx.currentTime
+              document.getElementById('mute').click()
+            }
+          },850)
+        },true)
+      }
+      if(autoplay&&(mode==='quick'||mode==='during')){
+        const observer=new MutationObserver(()=>{
+          const play=document.querySelector('#play:enabled')
+          if(!play)return
+          observer.disconnect()
+          play.click()
+        })
+        observer.observe(document,{subtree:true,attributes:true,attributeFilter:['disabled']})
+      }
+      const decode=AudioContext.prototype.decodeAudioData
+      AudioContext.prototype.decodeAudioData=async function(...args){
+        const buffer=await decode.apply(this,args)
+        probe.loaded=this.currentTime
+        return buffer
+      }
       AudioNode.prototype.connect=function(target,...rest){
         if(target===this.context.destination){
           probe.outputs++
@@ -1170,18 +1213,19 @@ async function checkSound(engine,autoplay,mobile){
         }
         return start.apply(this,args)
       }
-    })
+    },{autoplay,mode})
     await page.goto(url)
-    await page.waitForSelector('#play:enabled',{timeout:90000})
+    await page.waitForFunction(()=>window.probe.pressed!==undefined||document.querySelector('#play:enabled'),null,{polling:25,timeout:90000})
     const press=selector=>mobile?page.tap(selector):page.click(selector)
     const meter=()=>page.evaluate(()=>probe.rms())
     const capture=key=>page.screenshot({path:`output/${dir}/sound-${key}.jpg`,quality:94})
-    await page.waitForTimeout(1200)
-    const intro=await meter()
-    assert.equal(await page.evaluate(()=>probe.ctx.state),autoplay?'running':'suspended')
-    assert.equal(await page.evaluate(()=>probe.readings),0)
-    assert(autoplay?intro>.0001&&intro<.055:intro===0,`globe level ${intro}`)
-    if(muted){
+    if(mode==='before'||mode==='waited'){
+      await page.waitForTimeout(mode==='waited'?3000:1200)
+      const intro=await meter()
+      assert.equal(await page.evaluate(()=>probe.ctx.state),autoplay?'running':'suspended')
+      assert(autoplay?intro>.0001&&intro<.055:intro===0,`globe level ${intro}`)
+    }
+    if(mode==='before'){
       await capture('globe')
       await press('#mute')
       await page.waitForTimeout(850)
@@ -1189,11 +1233,37 @@ async function checkSound(engine,autoplay,mobile){
       assert.match(await page.textContent('#loading'),/Muted · Captions on/)
       await capture('muted')
     }
-    if(mobile)await press('#play')
-    else await page.keyboard.press('Space')
+    if(!autoplay||mode==='before'||mode==='waited'){
+      assert.equal(await page.evaluate(()=>probe.readings),0)
+      await page.evaluate(()=>probe.pressed=probe.ctx.currentTime)
+      if(mobile)await press('#play')
+      else await page.keyboard.press('Space')
+    }
     await page.waitForFunction(()=>probe.ctx.currentTime-probe.origin>2.3,null,{polling:40,timeout:20000})
+    const {pressed,intro,before,mutedAt,origin,loaded,starts}=await page.evaluate(()=>{
+      const {pressed,intro,before,mutedAt,origin,loaded,starts}=probe
+      return {pressed,intro,before,mutedAt,origin,loaded,starts}
+    })
+    if(mode==='quick'||mode==='during'){
+      assert(intro>.0001&&intro<.055,`music after Play: ${intro}`)
+      assert.deepEqual(before,[0,0,false])
+    }
+    assert.equal(starts,1)
+    if(!muted)assert(origin>=2.5,`short intro: ${origin}`)
+    if(mode==='during')assert(origin>=mutedAt&&origin<Math.max(2.5,loaded+.1),`mute did not shorten intro: ${mutedAt} / ${origin}`)
+    const deadline=Math.max(loaded,mutedAt??pressed,muted?0:2.62)
+    assert(origin<deadline+.55,`unnecessary wait: ${origin} vs ${deadline}`)
     const during=await meter()
     assert(muted?during===0:during>.01,`first line level ${during}`)
+    if(mode==='waited'||mode==='during'){
+      assert.equal(await page.textContent('#caption'),muted?times.globe.lines[0][0]:'')
+      await page.keyboard.press('r')
+      assert.deepEqual(await page.evaluate(()=>[probe.readings,probe.starts]),[2,1])
+      assert.deepEqual(errors,[])
+      console.log(dir,{mode,pressed,intro,mutedAt,loaded,origin,during})
+      await page.close()
+      continue
+    }
     await page.keyboard.press('p')
     await page.waitForFunction(()=>probe.ctx.state==='suspended',null,{polling:40})
     await page.keyboard.press('c')
@@ -1223,7 +1293,7 @@ async function checkSound(engine,autoplay,mobile){
       assert.equal(await page.getAttribute('body','data-shot'),'benchmark')
     }
     assert.deepEqual(errors,[])
-    console.log(dir,{autoplay,muted,intro,during,after})
+    console.log(dir,{mode,pressed,intro,loaded,origin,during,after})
     await page.close()
   }
 }

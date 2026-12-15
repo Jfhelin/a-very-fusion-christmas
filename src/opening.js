@@ -35,7 +35,7 @@ for(const s of [-1,1]){
 const pedestal=group(desk)
 for(const [y,r,h,c] of [[.09,2.04,.17,wood],[.209,1.955,.097,gold],[.48,1.87,.51,wood],[.764,1.946,.091,gold],[.85,1.9,.112,trim]])
   post(pedestal,c,0,y,0,r,h)
-const plaques=['North Pole Railway','GitHub Copilot Fusion'].map(text=>sign(pedestal,text,0,.478,1.891,1.713,.381,'#35170f','#d6a45c'))
+const plaques=['The Fusion Express','GitHub Copilot Fusion'].map((text,i)=>sign(pedestal,text,0,.478,1.891,i?1.713:2.1,.381,'#35170f','#d6a45c'))
 const glassCentre=group(pedestal,0,2.65,0)
 ball(pedestal,ice,0,1.06,0,1.64,.218,1.64)
 const village=station.clone()
@@ -126,6 +126,12 @@ export function globe(shot,t,done=false,flip=0){
   const far=done?(portrait?15.38:11):portrait?10.7:9.47
   eye.set(1.13*(1-move)-offset*move,3.37-1.28*move,far-(far-1.83)*move)
   at.set(-offset*move,2.31-.45*move,0)
+  if(!done&&!portrait){
+    // Leave room above the play button, then ease into the original camera move.
+    const room=1-ease(t,0,2)
+    eye.z+=T.MathUtils.clamp(1900/innerHeight-.6,.7,5.8)*room
+    at.y-=.52*room
+  }
   shot.focus=Math.max(.58,eye.z-.74)
   if(done){
     const drift=ease(t,0,flip-2.95)

@@ -1,7 +1,8 @@
 let ctx,master,prelude,preludeTimer,bus,music,effects,voice,next,beat,start,cues=[],finish=Infinity
+let audibleFrom,remaining
 let mixEnd=0,held=false
 const clips=new Map()
-export const globeScore={level:.46,interval:.56,lead:.12}
+export const globeScore={level:.46,interval:.56,lead:.12,minimum:2.5}
 export function openGlobe(muted){
   ctx=new AudioContext()
   master=ctx.createGain()
@@ -10,16 +11,19 @@ export function openGlobe(muted){
   prelude=ctx.createGain()
   prelude.gain.value=globeScore.level
   prelude.connect(master)
-  // A blocked context can stay suspended indefinitely. Never gate Play on autoplay.
+  // Queue the first notes even on a suspended context. Its clock starts on Play.
   let at=ctx.currentTime+globeScore.lead,i=0
-  preludeTimer=setInterval(()=>{
-    if(ctx.state!=='running')return
+  audibleFrom=muted?null:at
+  remaining=globeScore.minimum
+  function schedule(){
     at=Math.max(at,ctx.currentTime)
     while(at<ctx.currentTime+1.4){
       scoreBeat(prelude,at,i++)
       at+=globeScore.interval
     }
-  },100)
+  }
+  schedule()
+  preludeTimer=setInterval(schedule,100)
 }
 export function mute(on){
   if(!master)return
@@ -30,20 +34,29 @@ export function mute(on){
     level.setValueAtTime(value,now)
     level.linearRampToValueAtTime(on?0:1,now+.008)
   }else level.setValueAtTime(on?0:1,now)
-  if(!on&&prelude&&ctx.state==='suspended')ctx.resume()
+  if(prelude){
+    if(on&&audibleFrom!==null)remaining-=Math.max(0,now-audibleFrom)
+    audibleFrom=on?null:now
+    if(!on&&ctx.state==='suspended')ctx.resume()
+  }
 }
 export async function prepare(tracks){
-  clearInterval(preludeTimer)
-  const intro=prelude
-  prelude=null
-  intro.gain.setTargetAtTime(0,ctx.currentTime,.018)
-  await ctx.resume()
-  await Promise.all(tracks.map(async id=>{
-    const response=await fetch(`audio/${id}.wav`)
-    if(!response.ok)throw Error(`Missing Heart audio: ${id}`)
-    clips.set(id,await ctx.decodeAudioData(await response.arrayBuffer()))
-  }))
-  intro.disconnect()
+  try{
+    await Promise.all([ctx.resume(),...tracks.map(async id=>{
+      const response=await fetch(`audio/${id}.wav`)
+      if(!response.ok)throw Error(`Missing Heart audio: ${id}`)
+      clips.set(id,await ctx.decodeAudioData(await response.arrayBuffer()))
+    })])
+    while(audibleFrom!==null&&ctx.currentTime-audibleFrom<remaining){
+      await new Promise(resolve=>setTimeout(resolve,40))
+    }
+  }finally{
+    clearInterval(preludeTimer)
+    const intro=prelude
+    prelude=null
+    intro.gain.setTargetAtTime(0,ctx.currentTime,.018)
+    setTimeout(()=>intro.disconnect(),200)
+  }
   bus=ctx.createGain()
   bus.connect(master)
   music=ctx.createGain()
