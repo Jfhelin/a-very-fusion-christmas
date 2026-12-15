@@ -38,7 +38,7 @@ Only the top-level [published story](https://jfhelin.github.io/a-very-fusion-chr
 
 ## Production and tests
 
-Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, the score uses Chromium's OfflineAudioContext, and FFmpeg masters the WAVs. These dependencies never ship in the site.
+Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, Chromium renders the timed effects, and FFmpeg masters the WAVs. These dependencies never ship in the site. The player generates the music live, separately from the voice and effects.
 
 `npm run voice -- --check` regenerates into ignored `output/` without modifying `audio/`. It checks timings and the ten standalone WAVs exactly. For `story.wav` and `detour.wav`, it reports one-step 16-bit rounding differences in synthesized samples and fails on larger changes. Different CPU, browser or FFmpeg builds can produce different results. Keep the committed masters for exact playback. `npm run voice` **without** `--check` replaces them.
 
@@ -51,6 +51,8 @@ npm test                      # desktop and touch portrait, full-size apps, resu
 npm test -- --stops           # all four decisions, including narrow phones
 npm test -- --menu            # player commands, dismissal and shortcuts on desktop and touch
 npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
+npm test -- --score-check     # compare rendered music across cuts, waits and replays; check the ending
+npm test -- --music           # output/music.mp4: desk stop, tunnel, stadium, blind trial and bill
 npm test -- --cc-layout       # stable buttons and captions across sizes
 npm test -- --transport       # pause, camera input, reduced motion
 npm test -- --tilt            # phone permissions, opt-out and two-axis camera frames in both orientations
@@ -66,5 +68,6 @@ To refresh the README preview, run `npm test -- --readme` against the current lo
 ## Playback invariants
 
 - The Web Audio clock drives both picture and speech. Pause stops both. Mute shows captions and unmute rejoins the current line. Blocked autoplay must never block Play. Dragging or exploring must not change the playback mode.
+- Never seek or restart the music when changing the narration. Keep the globe's musical position on Play, the sign turns clear of music and the final chord free to decay.
 - `task` waits for Fast, Advanced or Next (Fast). `effort` waits for Next on the live diagram. `blind` requires a vote even via keyboard and Presenter; testing an app never votes. `benchmark` waits for Next even after the details dialog closes. Keep music alive at all four stops.
 - Don't split the tunnel-to-stadium passage or the names-to-bill transition. Keep the blind reveal, dated leaderboard snapshot and production-cost gag separate. Use the existing review shots as evidence, not a substitute for looking at the rendered frames.

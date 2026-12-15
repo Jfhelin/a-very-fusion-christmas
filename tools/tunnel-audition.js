@@ -6,7 +6,7 @@ import {env} from '@huggingface/transformers'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
-import {score} from './score.mjs'
+import {foley} from './foley.mjs'
 import {rate,heartA,pickup,tunnelBed} from './tunnel.js'
 
 env.allowRemoteModels=false
@@ -23,7 +23,7 @@ let bed
 const browser=await chromium.launch({args:['--disable-gpu']})
 try{
   const page=await browser.newPage({offline:true})
-  const mix=Buffer.from(await page.evaluate(score,{...reading,sound}),'base64')
+  const mix=Buffer.from(await page.evaluate(foley,{...reading,sound}),'base64')
   bed=await tunnelBed(page,sound,floats(mix))
 }finally{await browser.close()}
 

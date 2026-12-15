@@ -25,7 +25,8 @@ const decision=process.argv.includes('--decision')
 const captions=process.argv.includes('--captions')
 const season=process.argv.includes('--season')
 const highlights=process.argv.includes('--highlights')
-const clip=soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
+const music=process.argv.includes('--music')
+const clip=music||soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
 const tour=book.filter(b=>!['pass','goal'].includes(b.id))
 const url=process.env.PREVIEW_URL??'http://127.0.0.1:8250/a-very-fusion-christmas/'
 const soundCheck=process.argv.includes('--sound-check')
@@ -77,7 +78,9 @@ const league=[whole('season'),['benchmark',0,durationOf('benchmark')+1.5]]
 const traceStart=times.sequence.cues[3][0]-.26
 const trialHold=6
 const tail=(id,start)=>[id,start,durationOf(id)-start]
-const excerpts=captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
+const excerpts=music?[tail('effort',times.effort.marks.steps-.1),['exploreDesk',0,5],whole('single'),
+  throughStadium('cocoa'),['blind',0,times.blind.cues[0][1]+.18],tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28]]:
+  captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
   later?[tail('task',times.task.marks.advanced-.25),whole('dispatch'),tail('gauges',times.gauges.marks.test-.13),['effort',0,times.effort.marks.route-.16],
     tail('cascade',times.cascade.marks.accept-.31),tail('critique',times.critique.marks.feedback-.09),
     tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28],
@@ -1237,6 +1240,51 @@ async function review(mobile){
   console.log(dir,'passed')
   await page.close()
 }
+async function checkScore(){
+  const page=await browser.newPage()
+  const errors=monitor(page)
+  await page.goto(url)
+  const result=await page.evaluate(async({book,times})=>{
+    const {soundtrack}=await import('./src/sound.js')
+    const rate=24000
+    const entry=id=>({...book.find(e=>e.id===id),...times[id]})
+    function rms(data,a,b){
+      const samples=data.subarray(Math.round(a*rate),Math.round(b*rate))
+      return Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length)
+    }
+    async function render(cuts,seconds){
+      const ctx=new OfflineAudioContext(1,seconds*rate,rate)
+      const score=soundtrack(ctx.destination,.12)
+      for(const [at,item] of cuts){
+        score.schedule(at)
+        score.cue(item,at)
+      }
+      score.schedule(seconds)
+      return (await ctx.startRendering()).getChannelData(0)
+    }
+    // With dialogue ducking removed, navigation inside an arrangement must
+    // null against the same uninterrupted performance, including note tails.
+    const changes=[[0,'task'],[47.11,'dispatch'],[52.21,'elf'],[54.6,'dispatch'],[56.31,'dispatch'],
+      [61,'effort'],[80.5,'single'],[85.12,'cascade'],[88,'tunnel'],[93.46,'stadium'],
+      [103.81,'pass'],[107,'blind'],[127.29,'names'],[135.3,'credits']]
+    const cuts=changes.map(([at,id])=>[at,{...entry(id),cues:[]}])
+    const straight=await render(cuts.filter(([,{id}])=>['task','effort','stadium'].includes(id)),140)
+    const navigated=await render(cuts,140)
+    const difference=navigated.map((v,i)=>v-straight[i])
+    const levels=changes.slice(1).map(([at])=>rms(navigated,at-.25,at+.25))
+    const finale=await render([[0,entry('holiday')]],34)
+    const turn=times.holiday.cues.at(-2)[1]
+    const replay=await render([[0,entry('holiday')],[32,entry('globe')]],35)
+    return {error:rms(difference,0,140),minimum:Math.min(...levels),wait:rms(navigated,17,47),
+      sign:rms(finale,turn+3.2,turn+4.55),chord:rms(finale,28,29),end:rms(finale,31,34),restart:rms(replay,33,34)}
+  },{book,times})
+  console.log('Rendered score RMS',result)
+  assert(result.error<.000001,'navigation changed the musical phase')
+  assert(result.minimum>.001&&result.wait>.001,'missing music at a cut or wait')
+  assert(result.sign===0&&result.chord>.001&&result.end===0&&result.restart>.001,'finale silence or cadence')
+  assert.deepEqual(errors,[])
+  await page.close()
+}
 async function checkSound(engine,autoplay,mobile,modes){
   const dir=mobile?'portrait':'desktop'
   const viewport=mobile?{width:390,height:844}:{width:960,height:540}
@@ -1465,6 +1513,68 @@ async function captionReview(width,height){
   assert.deepEqual(errors,[])
   await page.close()
 }
+// Render one continuous performance over the edit, not a fresh score per shot.
+async function renderAudio(page,cuts,intro=0){
+  const result=await page.evaluate(async({cuts,tour,times,intro,soundDemo,trial,trialHold})=>{
+    const {soundtrack,globeScore}=await import('./src/sound.js')
+    const rate=24000,lead=intro||globeScore.minimum+globeScore.lead
+    const duration=lead+cuts.reduce((sum,[,,seconds])=>sum+seconds,0)
+    const ctx=new OfflineAudioContext(1,Math.round(duration*rate),rate)
+    const master=ctx.createGain()
+    master.connect(ctx.destination)
+    if(soundDemo){
+      master.gain.setValueAtTime(1,lead-1.008)
+      master.gain.linearRampToValueAtTime(0,lead-1)
+      master.gain.setValueAtTime(0,lead+5)
+      master.gain.linearRampToValueAtTime(1,lead+5.008)
+    }
+    const score=soundtrack(master,globeScore.lead)
+    score.schedule(lead)
+    const buffers=new Map()
+    let at=lead
+    for(const [id,from,seconds] of cuts){
+      const item=times[id]
+      if(item||id==='story'){
+        const track=id==='story'||item.offset!==undefined?'story':id
+        if(!buffers.has(track)){
+          const res=await fetch(`audio/${track}.wav`)
+          if(!res.ok)throw Error(`Missing ${track} reading`)
+          buffers.set(track,await ctx.decodeAudioData(await res.arrayBuffer()))
+        }
+        const voice=ctx.createBufferSource()
+        voice.buffer=buffers.get(track)
+        voice.connect(master)
+        const offset=(item?.offset??0)+from
+        voice.start(at,offset,seconds)
+        const sequence=id==='story'||id==='cocoa'?tour.filter(e=>times[e.id].offset!==undefined):tour.filter(e=>e.id===id)
+        for(const entry of sequence){
+          const timing=times[entry.id]
+          const delta=track==='story'?timing.offset-offset:-from
+          if(delta+timing.duration+(timing.breath??0)<=0||delta>=seconds)continue
+          score.schedule(at+delta)
+          score.cue({...entry,...timing},at+delta,Math.max(0,-delta))
+        }
+      }
+      at+=seconds
+      score.schedule(at)
+    }
+    const rendered=await ctx.startRendering()
+    const data=rendered.getChannelData(0).subarray(intro?0:Math.round(lead*rate))
+    if(trial){
+      const cut=13*rate,back=cut+trialHold*rate
+      data.copyWithin(back,cut)
+      data.fill(0,cut,back)
+      for(let i=0;i<480;i++){
+        data[cut-1-i]*=i/480
+        data[back+i]*=i/480
+      }
+    }
+    const bytes=new Uint8Array(data.buffer,data.byteOffset,data.byteLength),chunks=[]
+    for(let i=0;i<bytes.length;i+=32766)chunks.push(btoa(String.fromCharCode(...bytes.subarray(i,i+32766))))
+    return chunks.join('')
+  },{cuts,tour,times,intro,soundDemo,trial,trialHold})
+  return Buffer.from(result,'base64')
+}
 async function readmePreview(){
   const {page,step,errors}=await setup(false,{width:1280,height:720})
   await page.addStyleTag({content:'main > :not(#stage){display:none!important}'})
@@ -1486,11 +1596,12 @@ async function readmePreview(){
   }
   assert.equal(await page.getAttribute('body','data-shot'),'parcel')
   assert.deepEqual(errors,[])
+  const audio=await renderAudio(page,[['story',0,end]])
   execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,
-    '-i','audio/story.wav','-t',String(end),'-af',`afade=t=out:st=${end-.36}:d=0.36`,
+    '-f','f32le','-ar','24000','-ac','1','-i','-','-t',String(end),'-af',`afade=t=out:st=${end-.36}:d=0.36`,
     '-vf','scale=out_color_matrix=bt709','-colorspace','bt709','-pix_fmt','yuv420p',
     '-c:v','libx264','-preset','slow','-crf','21','-maxrate','2800k','-bufsize','4000k','-c:a','aac','-b:a','128k',
-    '-movflags','+faststart',`${dir}/opening.mp4`])
+    '-movflags','+faststart',`${dir}/opening.mp4`],{input:audio})
   const raw={width,pageHeight,height:pageHeight*images.length,channels:3}
   await sharp(Buffer.concat(images),{raw}).webp({quality:47,effort:6,loop:0,delay}).toFile(`${dir}/opening.webp`)
   for(let i=0;i<frames;i++)unlinkSync(`${dir}/${i}.jpg`)
@@ -1498,30 +1609,19 @@ async function readmePreview(){
 }
 async function film(){
   const {page,step,press,errors,launch,quietLaunch}=await setup(false)
-  const name=soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
+  const name=music?'music':soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
   const dir=`output/${name}-frames`
   mkdirSync(dir,{recursive:true})
   let n=0
-  const audio=[]
+  const cuts=[]
   if(captions)await page.keyboard.press('m')
   const unmuteFrame=5*fps
   if(controls||soundDemo){
-    const audible=soundDemo?3.5:1.75
+    const audible=soundDemo?3.5:2.625
     while(n<fps*audible)writeFileSync(`${dir}/${n++}.jpg`,launch)
     if(soundDemo)while(n<fps*(audible+1))writeFileSync(`${dir}/${n++}.jpg`,quietLaunch)
-    const intro=await page.evaluate(async({seconds,audible})=>{
-      const {globeBeat,globeScore}=await import('./src/sound.js')
-      const ctx=new OfflineAudioContext(1,seconds*24000,24000)
-      const box=ctx.createGain()
-      box.connect(ctx.destination)
-      box.gain.value=globeScore.level
-      box.gain.setValueAtTime(globeScore.level,audible-.008)
-      box.gain.linearRampToValueAtTime(0,audible)
-      for(let i=0,t=globeScore.lead;t<audible;i++,t+=globeScore.interval)globeBeat(box,t,i)
-      return Array.from((await ctx.startRendering()).getChannelData(0))
-    },{seconds:n/fps,audible})
-    audio.push(Buffer.from(Float32Array.from(intro).buffer))
   }
+  const intro=n/fps
   for(const [id,start,seconds] of excerpts){
     const frames=Math.round(fps*seconds)
     console.log(`Rendering ${id}: ${frames} frames from ${n}`)
@@ -1589,67 +1689,15 @@ async function film(){
       await page.screenshot({path:`${dir}/${n}.jpg`,quality:94,timeout:90000})
       n++
     }
-    if(captions){
-      audio.push(Buffer.alloc(frames*24000/fps*4))
-      continue
-    }
-    if(id==='story'||times[id]?.offset!==undefined){
-      if(continuous)assert.equal(tour[landing].id,'stadium')
-      const slice=execFileSync(ffmpeg.path,['-v','error','-ss',(offset+start).toFixed(8),'-i','audio/story.wav',
-        '-af',`aresample=24000,apad,atrim=end_sample=${frames*24000/fps},afade=t=in:d=0.012,afade=t=out:st=${frames/fps-.04}:d=0.04`,
-        '-ar','24000','-ac','1','-f','f32le','-'],{maxBuffer:20*1024*1024})
-      assert.equal(slice.byteLength,frames*24000/fps*4)
-      if(soundDemo&&id==='globe'){
-        const samples=new Float32Array(slice.buffer,slice.byteOffset,frames*24000/fps)
-        const on=unmuteFrame*24000/fps
-        samples.fill(0,0,on)
-        for(let j=0;j<192;j++)samples[on+j]*=j/192
-      }
-      audio.push(slice)
-      continue
-    }
-    const pcm=await page.evaluate(async({id,start,frames,fps,timing})=>{
-      const {scoreBeat,stageSound,scoreEnvelope}=await import('./src/sound.js')
-      const rate=24000,length=frames*rate/fps
-      const ctx=new OfflineAudioContext(1,length,rate)
-      const bus=ctx.createGain()
-      bus.connect(ctx.destination)
-      if(timing.cues.length){
-        const narrator=ctx.createBufferSource()
-        narrator.buffer=await ctx.decodeAudioData(await (await fetch(`audio/${id}.wav`)).arrayBuffer())
-        narrator.connect(ctx.destination)
-        narrator.start(0,start)
-      }
-      bus.gain.value=.15
-      for(let t=0;t<frames/fps;t+=.1){
-        const talking=timing.cues.some(([a,b])=>t+start>=a-.08&&t+start<b+.15)
-        bus.gain.setTargetAtTime(talking?.14:.47,t,talking?.035:.23)
-      }
-      if(start===0)stageSound(bus,{id,...timing},0)
-      const music=ctx.createGain()
-      music.connect(bus)
-      scoreEnvelope(music,{id,...timing},0)
-      const stop=id==='holiday'?timing.duration-3.62:frames/fps
-      for(let i=0;i*.43<stop;i++)scoreBeat(music,i*.43,i)
-      const data=(await ctx.startRendering()).getChannelData(0)
-      for(let i=0;i<length;i++)data[i]*=Math.min(1,i/480,(length-i)/1920)
-      return Array.from(data)
-    },{id,start,frames,fps,timing:times[id]??{cues:[]}})
-    const samples=Float32Array.from(pcm)
-    if(trial){
-      const cut=13*24000,back=cut+trialHold*24000
-      samples.copyWithin(back,cut)
-      samples.fill(0,cut,back)
-      for(let i=0;i<480;i++){
-        samples[cut-1-i]*=i/480
-        samples[back+i]*=i/480
-      }
-    }
-    audio.push(Buffer.from(samples.buffer))
+    if(continuous)assert.equal(tour[landing].id,'stadium')
+    cuts.push([id,start,frames/fps])
   }
+  const audio=captions?Buffer.alloc(n*24000/fps*4):await renderAudio(page,cuts,intro)
+  assert.equal(audio.length,n*24000/fps*4)
   assert.deepEqual(errors,[])
-  writeFileSync(`${dir}/audio.f32`,Buffer.concat(audio))
+  writeFileSync(`${dir}/audio.f32`,audio)
   execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,'-f','f32le','-ar','24000','-ac','1','-i',`${dir}/audio.f32`,
+    ...music?['-af',`afade=t=in:d=0.04,afade=t=out:st=${n/fps-.24}:d=0.24`]:[],
     '-t',String(n/fps),'-c:v','libx264','-crf',ending?'17':'21',...ending?[]:['-maxrate','2350k','-bufsize','3600k'],
     '-pix_fmt','yuv420p','-c:a','aac','-ar','48000','-b:a','160k','-movflags','+faststart',`output/${name}.mp4`])
   const sound=execFileSync(ffmpeg.path,['-v','error','-i',`output/${name}.mp4`,'-vn','-f','s16le','-ar','24000','-ac','1','-'],{maxBuffer:12*1024*1024})
@@ -1976,6 +2024,7 @@ async function cameraSheet(mobile,id){
 }
 try{
   if(process.argv.includes('--audience'))await audienceReview()
+  else if(process.argv.includes('--score-check'))await checkScore()
   else if(process.argv.includes('--tilt'))await tiltReview()
   else if(soundCheck){
     await checkSound(browser,true,false,['muted','restore','quick','during','waited'])
