@@ -17,8 +17,6 @@ export async function foley({cues,count,frames,rate,sound}){
     if(!cues[i+1]||cues[i+1].a-b>.25)fx.gain.setTargetAtTime(.67,b+.015,.18)
   }
   function soundCue(id,t,duration=0){stageSound(fx,{id,duration},t)}
-  soundCue('globe',.08)
-  soundCue('globe',end('one')-.26)
   soundCue('dispatch',end('send')+.06)
   soundCue('under',at('under')-.66)
   for(const [id,next] of [['single','cascade'],['cascade','critique'],['critique','back']])

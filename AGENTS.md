@@ -51,8 +51,9 @@ npm test                      # desktop and touch portrait, full-size apps, resu
 npm test -- --stops           # all four decisions, including narrow phones
 npm test -- --menu            # player commands, dismissal and shortcuts on desktop and touch
 npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
-npm test -- --score-check     # compare rendered music across cuts, waits and replays; check the ending
+npm test -- --score-check     # rendered continuity, Silver Cling on both routes, skips and the ending
 npm test -- --music           # output/music.mp4: desk stop, tunnel, stadium, blind trial and bill
+npm test -- --silver          # output/silver.mp4: stereo excerpts from one no-wait performance
 npm test -- --cc-layout       # stable buttons and captions across sizes
 npm test -- --transport       # pause, camera input, reduced motion
 npm test -- --tilt            # phone permissions, opt-out and two-axis camera frames in both orientations

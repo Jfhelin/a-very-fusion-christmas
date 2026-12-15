@@ -25,8 +25,9 @@ const decision=process.argv.includes('--decision')
 const captions=process.argv.includes('--captions')
 const season=process.argv.includes('--season')
 const highlights=process.argv.includes('--highlights')
+const silver=process.argv.includes('--silver')
 const music=process.argv.includes('--music')
-const clip=music||soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
+const clip=silver||music||soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
 const tour=book.filter(b=>!['pass','goal'].includes(b.id))
 const url=process.env.PREVIEW_URL??'http://127.0.0.1:8250/a-very-fusion-christmas/'
 const soundCheck=process.argv.includes('--sound-check')
@@ -78,7 +79,9 @@ const league=[whole('season'),['benchmark',0,durationOf('benchmark')+1.5]]
 const traceStart=times.sequence.cues[3][0]-.26
 const trialHold=6
 const tail=(id,start)=>[id,start,durationOf(id)-start]
-const excerpts=music?[tail('effort',times.effort.marks.steps-.1),['exploreDesk',0,5],whole('single'),
+const one=times.parcel.marks.one-.52
+const excerpts=silver?[whole('globe'),['parcel',one,times.parcel.marks.presents-.14-one],whole('dispatch'),whole('lights')]:
+  music?[tail('effort',times.effort.marks.steps-.1),['exploreDesk',0,5],whole('single'),
   throughStadium('cocoa'),['blind',0,times.blind.cues[0][1]+.18],tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28]]:
   captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
   later?[tail('task',times.task.marks.advanced-.25),whole('dispatch'),tail('gauges',times.gauges.marks.test-.13),['effort',0,times.effort.marks.route-.16],
@@ -1252,15 +1255,21 @@ async function checkScore(){
       const samples=data.subarray(Math.round(a*rate),Math.round(b*rate))
       return Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length)
     }
-    async function render(cuts,seconds){
-      const ctx=new OfflineAudioContext(1,seconds*rate,rate)
+    async function render(cuts,seconds,isolateBell=false){
+      const ctx=new OfflineAudioContext(isolateBell?2:1,seconds*rate,rate)
       const score=soundtrack(ctx.destination,.12)
       for(const [at,item] of cuts){
         score.schedule(at)
         score.cue(item,at)
       }
       score.schedule(seconds)
-      return (await ctx.startRendering()).getChannelData(0)
+      const recorded=await ctx.startRendering()
+      const left=recorded.getChannelData(0)
+      if(!isolateBell)return left
+      // The room on Silver Cling is stereo. Subtract the mono accompaniment
+      // so a missed or stale strike can't hide behind other sounding notes.
+      const right=recorded.getChannelData(1)
+      return left.map((v,i)=>v-right[i])
     }
     // With dialogue ducking removed, navigation inside an arrangement must
     // null against the same uninterrupted performance, including note tails.
@@ -1275,12 +1284,19 @@ async function checkScore(){
     const finale=await render([[0,entry('holiday')]],34)
     const turn=times.holiday.cues.at(-2)[1]
     const replay=await render([[0,entry('holiday')],[32,entry('globe')]],35)
+    const train=entry('dispatch')
+    const bells=await render([[3.7,entry('task')],[20,train],[21,entry('elf')],
+      [25,train],[31,entry('task')],[60,{...train,...train.alternate}],[65.1,entry('elf')]],69,true)
     return {error:rms(difference,0,140),minimum:Math.min(...levels),wait:rms(navigated,17,47),
+      opening:rms(bells,0,2),skipped:rms(bells,4,27.44),fast:rms(bells,27.44,30.09),
+      held:rms(bells,35,61.9),advanced:rms(bells,61.9,65.09),
       sign:rms(finale,turn+3.2,turn+4.55),chord:rms(finale,28,29),end:rms(finale,31,34),restart:rms(replay,33,34)}
   },{book,times})
   console.log('Rendered score RMS',result)
   assert(result.error<.000001,'navigation changed the musical phase')
   assert(result.minimum>.001&&result.wait>.001,'missing music at a cut or wait')
+  assert(result.opening>.0001&&result.fast>.0001&&result.advanced>.0001,'missing bell at the globe or after dispatch')
+  assert(result.skipped===0&&result.held===0,'stale, repeated or early bell')
   assert(result.sign===0&&result.chord>.001&&result.end===0&&result.restart>.001,'finale silence or cadence')
   assert.deepEqual(errors,[])
   await page.close()
@@ -1515,11 +1531,14 @@ async function captionReview(width,height){
 }
 // Render one continuous performance over the edit, not a fresh score per shot.
 async function renderAudio(page,cuts,intro=0){
-  const result=await page.evaluate(async({cuts,tour,times,intro,soundDemo,trial,trialHold})=>{
+  // Cut the listening reel after scoring the whole journey, so the harmony
+  // and space between strikes are exactly those of a first, no-wait play.
+  const performance=silver?[throughStadium('story'),...tour.slice(tour.findIndex(e=>e.id==='blind')).map(e=>whole(e.id))]:cuts
+  const result=await page.evaluate(async({cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver})=>{
     const {soundtrack,globeScore}=await import('./src/sound.js')
     const rate=24000,lead=intro||globeScore.minimum+globeScore.lead
-    const duration=lead+cuts.reduce((sum,[,,seconds])=>sum+seconds,0)
-    const ctx=new OfflineAudioContext(1,Math.round(duration*rate),rate)
+    const duration=lead+performance.reduce((sum,[,,seconds])=>sum+seconds,0)
+    const ctx=new OfflineAudioContext(silver?2:1,Math.round(duration*rate),rate)
     const master=ctx.createGain()
     master.connect(ctx.destination)
     if(soundDemo){
@@ -1532,7 +1551,8 @@ async function renderAudio(page,cuts,intro=0){
     score.schedule(lead)
     const buffers=new Map()
     let at=lead
-    for(const [id,from,seconds] of cuts){
+    const starts=new Map()
+    for(const [id,from,seconds] of performance){
       const item=times[id]
       if(item||id==='story'){
         const track=id==='story'||item.offset!==undefined?'story':id
@@ -1551,6 +1571,7 @@ async function renderAudio(page,cuts,intro=0){
           const timing=times[entry.id]
           const delta=track==='story'?timing.offset-offset:-from
           if(delta+timing.duration+(timing.breath??0)<=0||delta>=seconds)continue
+          starts.set(entry.id,at+delta)
           score.schedule(at+delta)
           score.cue({...entry,...timing},at+delta,Math.max(0,-delta))
         }
@@ -1559,7 +1580,22 @@ async function renderAudio(page,cuts,intro=0){
       score.schedule(at)
     }
     const rendered=await ctx.startRendering()
-    const data=rendered.getChannelData(0).subarray(intro?0:Math.round(lead*rate))
+    let data=rendered.getChannelData(0).subarray(intro?0:Math.round(lead*rate))
+    if(silver){
+      const right=rendered.getChannelData(1)
+      const reel=new Float32Array(2*Math.round((intro+cuts.reduce((sum,[,,s])=>sum+s,0))*rate))
+      let cursor=0
+      for(const [id,from,seconds] of cuts){
+        const start=cursor?Math.round((starts.get(id)+from)*rate):0
+        const count=Math.round((seconds+(cursor?0:intro))*rate)
+        for(let i=0;i<count;i++){
+          const fade=Math.min(1,i/(rate*.085),(count-i)/(rate*.22))
+          reel[cursor++]=data[start+i]*fade
+          reel[cursor++]=right[start+i]*fade
+        }
+      }
+      data=reel
+    }
     if(trial){
       const cut=13*rate,back=cut+trialHold*rate
       data.copyWithin(back,cut)
@@ -1572,7 +1608,7 @@ async function renderAudio(page,cuts,intro=0){
     const bytes=new Uint8Array(data.buffer,data.byteOffset,data.byteLength),chunks=[]
     for(let i=0;i<bytes.length;i+=32766)chunks.push(btoa(String.fromCharCode(...bytes.subarray(i,i+32766))))
     return chunks.join('')
-  },{cuts,tour,times,intro,soundDemo,trial,trialHold})
+  },{cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver})
   return Buffer.from(result,'base64')
 }
 async function readmePreview(){
@@ -1609,14 +1645,14 @@ async function readmePreview(){
 }
 async function film(){
   const {page,step,press,errors,launch,quietLaunch}=await setup(false)
-  const name=music?'music':soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
+  const name=silver?'silver':music?'music':soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
   const dir=`output/${name}-frames`
   mkdirSync(dir,{recursive:true})
   let n=0
   const cuts=[]
   if(captions)await page.keyboard.press('m')
   const unmuteFrame=5*fps
-  if(controls||soundDemo){
+  if(controls||soundDemo||silver){
     const audible=soundDemo?3.5:2.625
     while(n<fps*audible)writeFileSync(`${dir}/${n++}.jpg`,launch)
     if(soundDemo)while(n<fps*(audible+1))writeFileSync(`${dir}/${n++}.jpg`,quietLaunch)
@@ -1693,10 +1729,11 @@ async function film(){
     cuts.push([id,start,frames/fps])
   }
   const audio=captions?Buffer.alloc(n*24000/fps*4):await renderAudio(page,cuts,intro)
-  assert.equal(audio.length,n*24000/fps*4)
+  const channels=silver?2:1
+  assert.equal(audio.length,n*24000/fps*4*channels)
   assert.deepEqual(errors,[])
   writeFileSync(`${dir}/audio.f32`,audio)
-  execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,'-f','f32le','-ar','24000','-ac','1','-i',`${dir}/audio.f32`,
+  execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,'-f','f32le','-ar','24000','-ac',String(channels),'-i',`${dir}/audio.f32`,
     ...music?['-af',`afade=t=in:d=0.04,afade=t=out:st=${n/fps-.24}:d=0.24`]:[],
     '-t',String(n/fps),'-c:v','libx264','-crf',ending?'17':'21',...ending?[]:['-maxrate','2350k','-bufsize','3600k'],
     '-pix_fmt','yuv420p','-c:a','aac','-ar','48000','-b:a','160k','-movflags','+faststart',`output/${name}.mp4`])
