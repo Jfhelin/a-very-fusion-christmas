@@ -2,7 +2,7 @@
 
 I built *A Very Fusion Christmas* because I wanted to play with 3D generation using GPT-6.3 Astra. Could I turn a PowerPoint presentation into a world you could step inside?
 
-[Play the story on GitHub Pages](https://jfhelin.github.io/a-very-fusion-christmas/) *(publication pending)* · [Run it locally](#run-it-locally)
+[Play the story on GitHub Pages](https://jfhelin.github.io/a-very-fusion-christmas/) · [Run it locally](#run-it-locally)
 
 It's Christmas Eve. Santa has one parcel left. Should he give it to his fastest elf? His most experienced? Should a second elf check the work?
 
