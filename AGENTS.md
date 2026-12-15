@@ -16,7 +16,9 @@ The root npm workspace installs Three.js and both simulators. Each app keeps its
 
 [The packager](tools/build.js) stages only browser modules, HTML, CSS, approved audio, simulator builds, Three.js runtime files and licences. The **contents** of `dist/a-very-fusion-christmas/` are the Pages artifact; `index.html` must be at its root. Do not deploy `dist/` as a whole, the source branch, or `node_modules/`. No rewrite, server API, special response headers or build-time site URL is required. Keep asset URLs relative, including the worker, iframes and import map. External references in the results dialog are ordinary links, never dependencies.
 
-There is no automatic publication step. Before releasing, review the [redistribution notes](NOTICES.md). Only mark the README link live after verifying the deployed URL.
+[The Pages workflow](.github/workflows/pages.yml) builds from `main` on Ubuntu with Node.js 24, `npm ci` and `npm run build`. It uploads only `dist/a-very-fusion-christmas/` and deploys it to [the film's project site](https://jfhelin.github.io/a-very-fusion-christmas/) through the `github-pages` environment. The approved audio is included; the runner doesn't download models or generate speech. Documentation-only pushes skip deployment. To rebuild manually, run **Actions → Publish the film → Run workflow** on `main`. The Pages source must be **GitHub Actions**.
+
+After deployment, check the workflow's environment link and run `PREVIEW_URL=https://jfhelin.github.io/a-very-fusion-christmas/ npm test` with the review tools installed. A different deployment or fork needs its own project URL.
 
 ## Production and tests
 

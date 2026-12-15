@@ -2,13 +2,15 @@
 
 The scenery, lettering, lighting, camera paths, score and sound effects are generated in code. The two README images are frames from the player. The presentation, original notes, art references, audition recordings and model weights are not distributed. Georgia, Arial and system fallback fonts are resolved on the viewer's device.
 
-## Materials to clear before public release
+## The two football experiments
 
-The two editable projects, **Soccer Match Analyzer** and **Fieldwork**, were supplied for this comparison. Neither supplied project included a redistribution licence. Confirm the right to publish **both source and compiled apps** with the owner. The dependency licences below do not grant rights to the apps themselves. This repository does not assign a new licence to the original work.
+I wrote one prompt and ran it twice on my own machine to create [Soccer Match Analyzer](apps/a/) and [Fieldwork](apps/b/). Both experiments are mine. I've included their editable source here so you can run them, inspect their different approaches and try the same comparison as in the film.
 
 The comparison records a particular same-prompt run: Claude Sonnet 5.5 for A and Copilot Fusion High for B. The latter used Cascade, with GPT-6.1 Sol drafting, GPT-6 Luna reviewing and Claude Opus 5.5 finishing. Neither that route nor the illustrated desk examples are guarantees about future requests. The silent production sign records a separate, rounded credit value as of 14 December 2026, not an invoice or a savings estimate.
 
-The [Fusion concepts](https://docs.github.com/en/copilot/concepts/models/copilot-fusion) inform the explanation. The [14 December 2026 snapshot](src/season.js) credits [Artificial Analysis](https://artificialanalysis.ai/agents/coding-agents), its [methodology](https://artificialanalysis.ai/methodology/coding-agents-benchmarking) and [Terminal-Bench](https://www.tbench.ai/). The snapshot is not live. Confirm publication rights for the supplied figures and any applicable attribution terms before release. The index's USD/task and active minutes/task are not the separate official full-run costs or the simulator credits.
+## Sources for the story and scoreboards
+
+The [Fusion concepts](https://docs.github.com/en/copilot/concepts/models/copilot-fusion) inform the explanation. The [14 December 2026 snapshot](src/season.js) records selected results from the public [Artificial Analysis Coding Agent Index](https://artificialanalysis.ai/agents/coding-agents) and [Terminal-Bench](https://www.tbench.ai/) leaderboards. These are historical figures, not a live feed. The [index methodology](https://artificialanalysis.ai/methodology/coding-agents-benchmarking) describes the combined tests. The index's USD/task and active minutes/task are separate from official full-run costs and the simulator credits.
 
 ## Browser dependencies
 
