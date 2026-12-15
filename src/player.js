@@ -17,6 +17,8 @@ let current=book[0]
 const here=()=>current
 const labels=['','The last parcel','Dispatch','Inside the desk','Three routes','Boxing Day','The blind trial','A season','The lights']
 const startButton=$('play')
+const introMusic=$('intro-music')
+let globe
 const trialIndex=book.findIndex(item=>item.id==='blind')
 const checkpoints={
   task:'Choose a model, or select Next to take the fast train.',
@@ -178,6 +180,7 @@ function updatePresenter(){
   }
 }
 function soundControls(){
+  introMusic.hidden=!ready||muted||globe.state==='running'
   $('mute').setAttribute('aria-pressed',String(muted))
   $('mute').title=muted?'Unmute and hide captions (M)':'Mute and show captions (M)'
   if(ready)$('loading').textContent=muted?'Tap or Space · Muted · Captions on':'Tap or Space · Mute for captions'
@@ -193,6 +196,7 @@ function toggleMute(){
 async function start(){
   if(!ready||running)return
   ready=false
+  globe.onstatechange=null
   starting=true
   startButton.disabled=true
   startButton.textContent='Starting the story…'
@@ -240,6 +244,15 @@ async function present(){
   updatePresenter()
 }
 startButton.onclick=start
+introMusic.onclick=async()=>{
+  try{
+    await globe.resume()
+    if(ready)startButton.focus({preventScroll:true})
+  }catch(error){
+    console.warn('Intro music unavailable:',error)
+    look.tell('Could not play intro music. Check your browser’s audio settings.')
+  }
+}
 $('prev').onclick=previous
 $('next').onclick=next
 $('pause').onclick=()=>setPause(!paused)
@@ -446,7 +459,8 @@ try{
     Object.assign(item,timing)
   }
   tick()
-  openGlobe(muted)
+  globe=openGlobe(muted)
+  globe.onstatechange=soundControls
   ready=true
   startButton.disabled=false
   if(dialog.open){

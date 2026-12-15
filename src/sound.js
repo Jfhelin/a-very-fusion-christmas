@@ -2,7 +2,15 @@ let ctx,master,prelude,preludeTimer,bus,music,effects,voice,next,beat,start,cues
 let audibleFrom,remaining
 let mixEnd=0,held=false
 const clips=new Map()
-export const globeScore={level:.46,interval:.56,lead:.12,minimum:2.5}
+export const globeScore={level:.72,interval:.56,lead:.12,minimum:2.5}
+export function globeBeat(output,time,index){
+  scoreBeat(output,time,index)
+  // Sustain the harmony through the music-box rests, above phone bass roll-off.
+  if(index%2){
+    const root=[293.66,220,246.94,196][Math.floor(index/4)%4]
+    note(output,time,root*(index%4===1?1.5:2),3.1,.045,.18)
+  }
+}
 export function openGlobe(muted){
   ctx=new AudioContext()
   master=ctx.createGain()
@@ -18,12 +26,13 @@ export function openGlobe(muted){
   function schedule(){
     at=Math.max(at,ctx.currentTime)
     while(at<ctx.currentTime+1.4){
-      scoreBeat(prelude,at,i++)
+      globeBeat(prelude,at,i++)
       at+=globeScore.interval
     }
   }
   schedule()
   preludeTimer=setInterval(schedule,100)
+  return ctx
 }
 export function mute(on){
   if(!master)return
