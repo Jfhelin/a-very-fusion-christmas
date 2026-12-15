@@ -33,6 +33,7 @@ npm run test:apps             # independent of the server; both Vitest suites
 npm test -- --audience        # built site, intercepted counts; no server or live analytics traffic
 npm test                      # desktop and touch portrait, full-size apps, results and Presenter
 npm test -- --stops           # all four decisions, including narrow phones
+npm test -- --menu            # player commands, dismissal and shortcuts on desktop and touch
 npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
 npm test -- --cc-layout       # stable buttons and captions across sizes
 npm test -- --transport       # pause, camera input, reduced motion

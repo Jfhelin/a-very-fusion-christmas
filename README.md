@@ -45,6 +45,8 @@ npm start
 
 Open [the local railway](http://127.0.0.1:8250/a-very-fusion-christmas/) in a WebGL 2 browser. The film runs about five and a half minutes, plus four stops for you to choose or explore. Press **M** to mute and show captions, **P** to pause, or **?** for chapters and controls.
 
+Tap **?** to choose a player command, a scene action or a chapter. Tap outside the menu or press **Esc** to go back without changing playback. **Full screen** (F) toggles full screen where supported. **Black** (B) hides the film and pauses playback until you tap the screen or press **B** or **Esc**.
+
 The approved soundtrack and both simulator projects are here. After installation, playback needs no account, model download or external service.
 
 ## Audience counts

@@ -18,7 +18,7 @@
         <path class="cross" d="m16 9 6 6m0-6-6 6"/>
       </svg>
     </button>
-    <button id="help" aria-label="Show player controls">?</button>
+    <button id="help" aria-label="Show player controls" aria-haspopup="dialog" aria-controls="controls" aria-keyshortcuts="?">?</button>
   </nav>
   <div id="camera-status" role="status"></div>
   <div id="start">
@@ -47,15 +47,28 @@
     </div>
   </footer>
   <div id="progress"></div>
-  <dialog><button id="close">Done</button><h2>Inside the globe</h2>
-    <div id="chapters"></div>
-    <p>The story plays automatically with four stops. Choose a model or select Next for the fast train. At the desk, try a task or effort, then select Next. Vote A or B in the blind trial. At the leaderboards, explore the details or select Next.</p>
-    <p>Drag to orbit, pinch or scroll to zoom. Move the mouse or tap Tilt on supported phones. Hold comfortably to start. Motion stays on this device.</p>
-    <p>Use the speaker or press M to mute and show captions. Unmute to hear the story and hide captions.</p>
-    <p>Space / Enter / → advance · ← back · Home / End first or last · R replay · P pause</p>
-    <p>V / N presenter notes · F fullscreen · B blackout · ? controls · Esc dismiss or reset view</p>
-    <p>1–5 select an action. Compare tasks at the same effort. Drag or arrow through the replay.</p>
-    <p>On the official site, GoatCounter counts opens, starts, the first two chapter completions and full plays without cookies. Your choices and votes stay on this device.</p>
+  <dialog id="controls" aria-labelledby="controls-title">
+    <div class="menu-heading">
+      <h2 id="controls-title">Inside the globe</h2>
+      <button id="close" autofocus>Close <kbd>Esc</kbd></button>
+    </div>
+    <section id="scene-options" hidden>
+      <h3>This scene</h3>
+      <div id="scene-commands"></div>
+    </section>
+    <div class="menu-columns">
+      <section>
+        <h3>Player</h3>
+        <div id="commands"></div>
+      </section>
+      <section>
+        <h3>Chapters</h3>
+        <div id="chapters"></div>
+        <p id="menu-guide"></p>
+        <p>Drag to orbit. Pinch or scroll to zoom. Tap Tilt on supported phones. Motion stays on this device.</p>
+      </section>
+    </div>
+    <p class="privacy">On the official site, GoatCounter counts opens, starts, the first two chapter completions and full plays without cookies. Choices and votes stay on this device.</p>
   </dialog>
   <dialog id="results" aria-labelledby="result-title">
     <div class="snapshot"><h2 id="result-title">Behind the scores</h2><small>14 Dec 2026 · Snapshot</small><button id="dismiss">Done</button></div>
@@ -99,7 +112,7 @@
     </section>
     <p>Source links require internet.</p>
   </dialog>
-  <div id="black" hidden></div>
+  <dialog id="black" aria-label="Black screen"><button aria-label="Return to the story"></button></dialog>
 </main>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="src/audience.js"></script>

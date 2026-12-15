@@ -7,7 +7,7 @@ import {costs} from './season.js'
 import {cameraLook} from './look.js'
 
 const $=id=>document.getElementById(id)
-const footer=document.querySelector('footer'),dialog=document.querySelector('dialog')
+const footer=document.querySelector('footer'),dialog=$('controls'),black=$('black')
 const defaults={route:0,effort:1,task:null,accept:false}
 const state={...defaults,angle:0,tilt:0,zoom:1,lookX:0,lookY:0}
 let resumeAfterApp=false
@@ -140,6 +140,8 @@ function go(to,reason){
   if(entry.id==='task')state.route=0
   for(const [i,button] of Array.from($('chapters').children).entries()){
     button.disabled=(pendingVote&&i>=6)||(!!checkpoints[entry.id]&&i>=entry.chapter)
+    if(i+1===entry.chapter)button.setAttribute('aria-current','step')
+    else button.removeAttribute('aria-current')
   }
   if(index===0)Object.assign(state,defaults)
   if(entry.id==='gauges')state.task=null
@@ -216,7 +218,7 @@ async function present(){
   if(!running)await start()
   if(!running){panel?.close();return}
   presenter=panel
-  if(!presenter){dialog.showModal();return}
+  if(!presenter)return look.tell('Allow pop-ups to open presenter notes.')
   presenter.document.body.innerHTML=`<style>body{font:20px/1.5 system-ui;background:#131c2b;color:#fff3dc;padding:30px}button{padding:12px;margin:5px}</style><small>Presenter</small><h2></h2><p></p><strong></strong><hr>`
   action('',toggleMute,false,presenter.document.body).id='sound'
   presenter.onkeydown=e=>{
@@ -235,20 +237,88 @@ $('mute').onclick=e=>{
   toggleMute()
   if(ready&&e.detail)startButton.focus({preventScroll:true})
 }
-let resumeOnClose=false
-$('help').onclick=()=>{
-  if(dialog.open)return dialog.close()
-  resumeOnClose=running&&!paused
-  if(resumeOnClose)setPause(true)
-  dialog.showModal()
+async function fullscreen(){
+  if(!document.fullscreenEnabled)return look.tell('Full screen is unavailable in this browser.')
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  }catch(error){
+    console.warn('Full screen unavailable:',error)
+    look.tell('Could not switch full screen in this browser.')
+  }
 }
-dialog.onclose=()=>{if(resumeOnClose&&paused)setPause(false)}
-$('close').onclick=()=>dialog.close()
+let resumeOnClose=false
+function openPanel(panel){
+  if(dialog.open)dialog.close()
+  else{
+    resumeOnClose=running&&!paused
+    if(resumeOnClose)setPause(true)
+    if(presenter&&!presenter.closed)presenter.document.body.inert=true
+  }
+  panel.showModal()
+  panel.scrollTop=0
+}
+function dismiss(resume=resumeOnClose){
+  if(black.open)black.close()
+  else dialog.close()
+  if(presenter&&!presenter.closed)presenter.document.body.inert=false
+  if(resume&&paused)setPause(false)
+}
+const shortcuts=new Map()
+function command(label,key,fn,parent=$('commands')){
+  const button=action(label,null,false,parent)
+  if(fn)button.onclick=()=>{
+    dismiss()
+    fn()
+  }
+  const shortcut=key==='→'?'ArrowRight':key==='←'?'ArrowLeft':key
+  button.setAttribute('aria-keyshortcuts',shortcut)
+  shortcuts.set(shortcut.toLowerCase(),button)
+  const hint=document.createElement('kbd')
+  hint.setAttribute('aria-hidden','true')
+  hint.textContent=key
+  button.append(hint)
+  return button
+}
+function openMenu(){
+  const commands=$('commands'),scene=$('scene-commands')
+  shortcuts.clear()
+  commands.replaceChildren()
+  scene.replaceChildren()
+  if(running){
+    command('Previous','←',previous).disabled=$('prev').disabled
+    command(index===book.length-1?'Restart':'Next','→',next).disabled=$('next').hidden
+    command('Replay','R',()=>go(index))
+    command(paused?'Resume':'Pause','P').onclick=()=>dismiss(!resumeOnClose)
+    command('First','Home',()=>go(0))
+    command('Last','End',()=>go(book.length-1)).disabled=pendingVote||!!checkpoints[here().id]
+    command('Reset view','0',view)
+    for(const [i,b] of $('actions').querySelectorAll('button:not(#reset-view)').entries()){
+      command(b.textContent,String(i+1),()=>b.click(),scene)
+    }
+  }else command('Play story','Space',start).disabled=!ready
+  command(muted?'Unmute':'Mute + CC','M',toggleMute)
+  command(document.fullscreenElement?'Exit full screen':'Full screen','F',fullscreen)
+  command('Black','B').onclick=()=>openPanel(black)
+  command('Presenter notes','V',present).disabled=!running&&!ready
+  $('scene-options').hidden=!scene.childElementCount
+  $('menu-guide').textContent=running&&checkpoints[here().id]||'Four stops: choose a model, explore the desk, vote and compare scores.'
+  openPanel(dialog)
+}
+$('help').onclick=openMenu
+$('close').onclick=black.onclick=()=>dismiss()
+for(const panel of [dialog,black])panel.oncancel=e=>{
+  e.preventDefault()
+  dismiss()
+}
+dialog.onclick=e=>{
+  if(e.target!==dialog)return
+  const {left,right,top,bottom}=dialog.getBoundingClientRect()
+  if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)dismiss()
+}
 $('dismiss').onclick=()=>$('results').close()
 for(let i=1;i<=book.at(-1).chapter;i++)action(`${i} · ${labels[i]}`,async()=>{
-  // go() resumes immediately. A later close event must not undo a new pause.
-  resumeOnClose=false
-  dialog.close()
+  dismiss()
   if(!running)await start()
   if(running)go(book.findIndex(item=>item.chapter===i))
 },false,$('chapters'))
@@ -256,7 +326,7 @@ const pointers=new Map()
 let dragging=false
 const span=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
 const canvas=$('stage')
-const look=cameraLook(canvas,()=>pointers.size||paused||dialog.open||$('results').open||$('demos').classList.contains('expanded'))
+const look=cameraLook(canvas,()=>pointers.size||paused||dialog.open||black.open||$('results').open||$('demos').classList.contains('expanded'))
 canvas.onpointerdown=e=>{
   if(!running)return
   look.reset()
@@ -288,6 +358,19 @@ canvas.onwheel=e=>{
 addEventListener('keydown',async e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
   const k=e.key.toLowerCase()
+  if(black.open){
+    if(k==='b'&&!e.repeat)dismiss()
+    return
+  }
+  if(dialog.open){
+    if(k==='?'&&!e.repeat)return dismiss()
+    const button=shortcuts.get(k==='n'?'v':k)
+    if(button){
+      e.preventDefault()
+      if(!e.repeat)button.click()
+    }
+    return
+  }
   const closeApp=$('demos').querySelector('.open .back')
   if(closeApp){
     if(k==='escape')closeApp.click()
@@ -295,15 +378,9 @@ addEventListener('keydown',async e=>{
   }
   if(k==='m'&&!e.repeat)return toggleMute()
   if(e.target.tagName==='INPUT'||$('results').open)return
-  if(k==='b'&&running){
-    $('black').hidden=!$('black').hidden
-    setPause(!$('black').hidden)
-    return
-  }
-  if(!$('black').hidden)return
-  if(k==='?')return $('help').click()
-  if(dialog.open)return
-  if(k==='f')return document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+  if(k==='b'&&!e.repeat)return openPanel(black)
+  if(k==='?'&&!e.repeat)return openMenu()
+  if(k==='f'&&!e.repeat)return fullscreen()
   if((k==='enter'||k===' ')&&e.target.tagName==='BUTTON')return
   if([' ','enter','arrowright','arrowdown','pagedown'].includes(k)){
     e.preventDefault()
@@ -316,7 +393,7 @@ addEventListener('keydown',async e=>{
   if(k==='end')go(book.length-1)
   if(k==='r')go(index)
   if(k==='p')setPause(!paused)
-  if(k==='escape')view()
+  if(k==='escape'||k==='0')view()
   if(!e.repeat&&/^[1-5]$/.test(k))$('actions').querySelectorAll('button')[Number(k)-1]?.click()
 })
 function caption(entry,t){

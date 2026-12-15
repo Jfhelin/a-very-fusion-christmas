@@ -73,7 +73,7 @@ export function cameraLook(canvas,blocked){
     lastMove=lastFrame
   })
   canvas.addEventListener('pointerleave',()=>{if(!active)reset()})
-  return {reset,update(state,now){
+  return {reset,tell,update(state,now){
     const damping=1-Math.exp(-Math.max(0,now-lastFrame)/155)
     lastFrame=now
     if(blocked()||reduced.matches||(!active&&now-lastMove>630))reset()
