@@ -197,6 +197,7 @@ async function start(){
   $('start').hidden=true
   footer.hidden=false
   go(0)
+  window.dispatchEvent(new CustomEvent('story-start',{detail:book}))
 }
 function setPause(on){
   paused=on
@@ -332,6 +333,7 @@ function tick(now=0){
   const duration=entry.duration+(entry.breath??0)
   if(running&&!paused&&!end&&raw>=duration){
     end=true
+    window.dispatchEvent(new CustomEvent('landing-end',{detail:entry.id}))
     if(!checkpoints[entry.id]&&index<book.length-1){go(nextIndex(),'auto');requestAnimationFrame(tick);return}
     transport()
   }

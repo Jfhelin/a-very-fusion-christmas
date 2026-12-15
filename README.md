@@ -47,4 +47,20 @@ Open [the local railway](http://127.0.0.1:8250/a-very-fusion-christmas/) in a We
 
 The approved soundtrack and both simulator projects are here. After installation, playback needs no account, model download or external service.
 
+## Audience counts
+
+In the shared [GoatCounter dashboard](https://copilot-ledger.goatcounter.com/), select a date range, filter for `a-very-fusion-christmas` and read the **total hits** for the page and events, not the site's visitor total.
+
+| Page or event | What counts |
+| --- | --- |
+| `/a-very-fusion-christmas` | The official story page opens, even if the player fails to load. |
+| `a-very-fusion-christmas/started` | Audio preparation succeeds and playback starts, including muted playback. |
+| `a-very-fusion-christmas/chapter-01-finished` | The last parcel plays through its closing pause. |
+| `a-very-fusion-christmas/chapter-02-finished` | Dispatch plays through its closing pause, on either train. |
+| `a-very-fusion-christmas/finished` | The final scene ends after all 24 main scenes have played through. The optional replay’s goal can replace the stadium finish. |
+
+Each count is attempted once per page load, not once per person. Reloads count again. Chapters are independent: jumping to Dispatch and watching it all can count for chapter 02, not chapter 01. Each required scene must reach its timed end, including at the four stops. Skips don’t count; you can replay missed scenes and finish again. Playback measures progress, not attention. Blockers, offline use or disabled JavaScript can cause undercounts.
+
+Only the top-level [published story](https://jfhelin.github.io/a-very-fusion-christmas/) sends [cookieless counts](https://www.goatcounter.com/help/pixel). Local builds, forks, embedded apps, Presenter notes and automated reviews are excluded. No third-party script, storage or identifier is used for counting. The requests send fixed paths and an event flag, never the referring URL, page parameters, votes, route, camera movement or simulator activity. Like any web request, they expose network metadata such as IP address and browser headers to [GoatCounter](https://www.goatcounter.com/help/privacy). Playback never waits for a response.
+
 [Edit the story and narration](docs/EDITING.md) · [Build, test and package the site](AGENTS.md) · [Sources and notices](NOTICES.md)

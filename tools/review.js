@@ -93,9 +93,7 @@ const excerpts=captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('glob
   [throughStadium('story')]
 Object.assign(shots,{season:[.79,1.33,2.55,3.8,4.4,5.61,7.1,8.4],benchmark:[.84,3.1,5.8,7.22,8.25],
   lights:[0,1.5,2.3,3,3.9,4.5,5.4,6.2,7.5,9,10.4,12.6],holiday:[.1,4,7,10,12.3,...[-2.2,-1.5,-1,-.3,.6,1.3,1.6,2,2.8,3.6,4.4,4.95,5.4,6.9,7.6].map(delta=>turn+delta),times.holiday.duration-.1]})
-async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,height:540}){
-  const page=await browser.newPage({viewport,hasTouch:mobile,isMobile:mobile})
-  const errors=monitor(page)
+async function controlledClock(page){
   await page.addInitScript(()=>{
     if(window.top!==window)return
     const start=AudioBufferSourceNode.prototype.start
@@ -125,6 +123,11 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
       tasks.forEach(fn=>fn(wall*1000))
     }
   })
+}
+async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,height:540}){
+  const page=await browser.newPage({viewport,hasTouch:mobile,isMobile:mobile})
+  const errors=monitor(page)
+  await controlledClock(page)
   await page.goto(url)
   await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
   assert.equal(await page.getAttribute('#mute','aria-pressed'),'false')
@@ -1346,6 +1349,143 @@ async function film(){
   unlinkSync(`${dir}/audio.f32`)
   console.log('encoded',n,'frames')
 }
+async function audienceReview(){
+  const project='a-very-fusion-christmas'
+  const site=`https://jfhelin.github.io/${project}/`
+  const counter='https://copilot-ledger.goatcounter.com/count'
+  const expected=[{p:`/${project}`},...['started','chapter-01-finished','chapter-02-finished','finished']
+    .map(event=>({p:`${project}/${event}`,e:'1'}))]
+  const context=await browser.newContext({viewport:{width:640,height:480},serviceWorkers:'block'})
+  const hits=[],errors=[]
+  let fail,blocked=false
+  // Serve only the built files, even when pretending to be the official site.
+  await context.route('**/*',async route=>{
+    const request=route.request()
+    const target=new URL(request.url())
+    if(target.origin+target.pathname===counter){
+      const headers=await request.allHeaders()
+      if(headers.referer||headers.cookie||request.method()!=='GET')errors.push('Unexpected count headers or method')
+      hits.push(Object.fromEntries(target.searchParams))
+      return blocked?route.abort():route.fulfill({status:204})
+    }
+    const file=target.pathname.split('/').slice(2).join('/')+(target.pathname.endsWith('/')?'index.html':'')
+    if(file===fail)return route.abort()
+    return route.fulfill({path:`dist/${project}/${file}`})
+  })
+  const page=await context.newPage()
+  await controlledClock(page)
+  await page.addInitScript(counter=>{
+    const send=window.fetch
+    window.counts=[]
+    window.fetch=(target,options)=>{
+      const result=send(target,options)
+      if(String(target).startsWith(counter))counts.push(result)
+      return result
+    }
+  },counter)
+  const check=async n=>{
+    await page.evaluate(async()=>{await Promise.allSettled(counts)})
+    assert.deepEqual(hits,expected.slice(0,n))
+  }
+  fail='src/player.js'
+  await page.goto(site)
+  await check(0) // WebDriver, including normal reviews of the live site.
+  await page.addInitScript(()=>Object.defineProperty(navigator,'webdriver',{value:false}))
+  for(const base of [`http://localhost:8250/${project}/`,site.replace('jfhelin','fork'),site.replace(project,'other')]){
+    await page.goto(base)
+    await check(0)
+  }
+  await page.evaluate(site=>new Promise(resolve=>{
+    const frame=document.createElement('iframe')
+    frame.onload=resolve
+    frame.src=site
+    document.body.append(frame)
+  }),site)
+  await page.frames()[1].evaluate(async()=>{await Promise.allSettled(counts)})
+  await check(0)
+  await page.evaluate(()=>window.name='fusion-notes')
+  await page.goto(site)
+  await check(0)
+  await page.evaluate(()=>window.name='')
+  await page.goto(`${site}index.html?private=1#ignored`)
+  await check(1)
+  fail='audio/story.wav'
+  hits.length=0
+  await page.goto(site)
+  await page.waitForSelector('#play:enabled',{state:'attached'})
+  await page.keyboard.press('Space')
+  await page.waitForSelector('#loading:text-matches("Audio failed")',{state:'attached'})
+  await check(1)
+  fail=null
+  page.on('pageerror',e=>errors.push(e.message))
+  const key=k=>page.keyboard.press(k)
+  const finish=async (id,before)=>{
+    assert.equal(await page.getAttribute('body','data-shot'),id)
+    await page.evaluate(async duration=>{
+      const {clock}=await import('./src/sound.js')
+      advance(duration-clock()-.01)
+    },durationOf(id))
+    assert.equal(await page.getAttribute('body','data-shot'),id)
+    if(before)await check(before)
+    await page.evaluate(()=>advance(.02))
+  }
+  for(const mode of ['normal','advanced','skips']){
+    const advanced=mode==='advanced'
+    blocked=advanced
+    hits.length=0
+    await page.goto(`${site}${advanced?'index.html':''}?campaign=ignored#private`)
+    await page.waitForSelector('#play:enabled',{state:'attached'})
+    await check(1)
+    await key('Space')
+    await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
+    await check(2)
+    if(mode==='skips'){
+      await key('ArrowRight') // Skip globe, then skip dispatch on the fast train.
+      await finish('parcel')
+      await finish('task')
+      await key('ArrowRight')
+      await key('ArrowRight')
+      await finish('elf')
+      await finish('choices')
+      await key('End')
+      await finish('holiday')
+      await check(2)
+      await key('Home')
+    }
+    await key('p')
+    await page.evaluate(()=>advance(100))
+    await key('p')
+    for(const {id} of tour){
+      if(mode==='skips'&&id==='lights'){
+        await key('End')
+        await finish('holiday')
+        await check(4)
+        await key('ArrowLeft')
+      }
+      if(advanced&&id==='stadium'){
+        await key('3')
+        await finish('pass')
+        await finish('goal')
+      }else await finish(id,{parcel:2,choices:3,holiday:4}[id])
+      if(id==='parcel')await check(3)
+      if(id==='task')await key(advanced?'2':'1')
+      if(id==='choices')await check(4)
+      if(id==='effort'||id==='benchmark')await key('ArrowRight')
+      if(id==='blind')await key(advanced?'2':'1')
+      if(id==='lights')await check(4)
+    }
+    await check(5)
+    await key('r')
+    await finish('holiday')
+    await key('Home')
+    await finish('globe')
+    await finish('parcel')
+    await check(5)
+  }
+  assert.deepEqual(errors,[])
+  await context.close()
+  console.log('Audience: production only, failed loads, skips, both trains, replay, blocked counts and full playback passed')
+}
 async function watch(){
   const page=await browser.newPage({viewport:{width:960,height:540}})
   const errors=monitor(page)
@@ -1490,7 +1630,8 @@ async function cameraSheet(mobile,id){
   await page.close()
 }
 try{
-  if(soundCheck){
+  if(process.argv.includes('--audience'))await audienceReview()
+  else if(soundCheck){
     await checkSound(browser,true,false)
     const blocked=await chromium.launch({args:['--autoplay-policy=document-user-activation-required']})
     try{await checkSound(blocked,false,true)}finally{await blocked.close()}
