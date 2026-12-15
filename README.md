@@ -53,6 +53,8 @@ Open [the local railway](http://127.0.0.1:8250/a-very-fusion-christmas/) in a We
 
 Tap **?** to choose a player command, a scene action or a chapter. Tap outside the menu or press **Esc** to go back without changing playback. **Full screen** (F) toggles full screen where supported. **Black** (B) hides the film and pauses playback until you tap the screen or press **B** or **Esc**.
 
+On supported phones, tilt left, right, up or down to look around. **Tilt** is on by default unless you prefer reduced motion. Some browsers ask for motion access when you press **Play**. Tap **Tilt** before Play to skip the request, or turn it off at any time. Motion stays on your device. You can always drag and pinch instead.
+
 The approved soundtrack and both simulator projects are here. After installation, playback needs no account, model download or external service.
 
 [Edit the story and narration](docs/EDITING.md) · [Build, test and package the site](AGENTS.md) · [Sources and notices](NOTICES.md)

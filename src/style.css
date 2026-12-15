@@ -55,6 +55,7 @@ button:focus-visible,button:hover{outline:2px solid white;outline-offset:2px}
 button[aria-pressed=true],.primary{background:linear-gradient(#ffedba,#eab557);color:#38200e;border-color:#fff1b7}
 #start,footer{bottom:max(26px,env(safe-area-inset-bottom));width:100%;text-align:center;pointer-events:none;padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right))}
 #start small{display:block;margin-top:7px}
+#tilt-hint{display:block;margin:4px auto 0;max-width:94vw;font:12px/1.25 system-ui;text-wrap:balance}
 #start button,#actions button{font:600 18px Georgia,serif;min-height:50px;padding:0 24px}
 #start button{margin:0 4px}
 body:not([data-shot]) h1{

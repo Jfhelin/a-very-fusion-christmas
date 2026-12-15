@@ -193,7 +193,7 @@ async function start(){
   startButton.textContent='Starting the story…'
   soundControls()
   try{
-    await prepare(tracks)
+    await prepare(tracks,look.start)
   }catch(error){
     startButton.textContent='Unable to play'
     $('loading').textContent=`Audio failed: ${error.message}. Check the audio files and reload.`

@@ -40,9 +40,11 @@ export function mute(on){
     if(!on&&ctx.state==='suspended')ctx.resume()
   }
 }
-export async function prepare(tracks){
+export async function prepare(tracks,onPlay){
   try{
-    await Promise.all([ctx.resume(),...tracks.map(async id=>{
+    // Unlock audio and ask for motion in the same gesture. Keep the globe
+    // playing while the viewer answers, before starting any narration.
+    await Promise.all([ctx.resume(),onPlay(),...tracks.map(async id=>{
       const response=await fetch(`audio/${id}.wav`)
       if(!response.ok)throw Error(`Missing Heart audio: ${id}`)
       clips.set(id,await ctx.decodeAudioData(await response.arrayBuffer()))

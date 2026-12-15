@@ -93,8 +93,8 @@ const excerpts=captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('glob
   [throughStadium('story')]
 Object.assign(shots,{season:[.79,1.33,2.55,3.8,4.4,5.61,7.1,8.4],benchmark:[.84,3.1,5.8,7.22,8.25],
   lights:[0,1.5,2.3,3,3.9,4.5,5.4,6.2,7.5,9,10.4,12.6],holiday:[.1,4,7,10,12.3,...[-2.2,-1.5,-1,-.3,.6,1.3,1.6,2,2.8,3.6,4.4,4.95,5.4,6.9,7.6].map(delta=>turn+delta),times.holiday.duration-.1]})
-async function controlledClock(page){
-  await page.addInitScript(()=>{
+async function controlledClock(page,permission='granted'){
+  await page.addInitScript(permission=>{
     if(window.top!==window)return
     const start=AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start=function(when,offset,duration){
@@ -103,10 +103,18 @@ async function controlledClock(page){
     }
     let time=0,wall=0,stopped=false,frames=[]
     window.prompts=0
-    if(navigator.maxTouchPoints){
+    if(permission==='free')window.DeviceOrientationEvent=class extends Event{}
+    else if(navigator.maxTouchPoints){
       window.DeviceOrientationEvent=class extends Event{
-        static async requestPermission(){prompts++;return window.permission}
+        static async requestPermission(){
+          prompts++
+          if(permission==='error')throw Error('Permission unavailable')
+          return permission
+        }
       }
+      if(permission==='granted')addEventListener('story-start',()=>{
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{beta:50,gamma:0}))
+      })
     }
     window.AudioContext=class extends AudioContext{
       constructor(){super();window.context=this}
@@ -127,7 +135,7 @@ async function controlledClock(page){
       frames=[]
       tasks.forEach(fn=>fn(wall*1000))
     }
-  })
+  },permission)
 }
 async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,height:540}){
   const page=await browser.newPage({viewport,hasTouch:mobile,isMobile:mobile})
@@ -304,8 +312,7 @@ async function transportReview(mobile,viewport){
   const waiting=()=>page.locator('#next').evaluate(e=>e.classList.contains('waiting'))
   if(mobile){
     await page.touchscreen.tap(165,244)
-    await page.evaluate(()=>window.permission='granted')
-    await press('#tilt')
+    assert.equal(await page.getAttribute('#tilt','aria-pressed'),'true')
     await page.evaluate(()=>{
       for(const gamma of [0,14])dispatchEvent(Object.assign(new DeviceOrientationEvent('deviceorientation'),{beta:50,gamma}))
     })
@@ -365,6 +372,86 @@ async function transportReview(mobile,viewport){
   assert.deepEqual(errors,[])
   await page.close()
 }
+async function tiltReview(){
+  const viewport={width:390,height:844}
+  for(const mode of ['off','reduce','denied','error','free']){
+    const page=await browser.newPage({viewport,hasTouch:true,isMobile:true})
+    const errors=monitor(page)
+    await controlledClock(page,mode)
+    if(mode==='reduce')await page.emulateMedia({reducedMotion:'reduce'})
+    await page.goto(url)
+    await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
+    const on=()=>page.getAttribute('#tilt','aria-pressed')
+    const prompts=()=>page.evaluate(()=>window.prompts)
+    assert.equal(await prompts(),0)
+    assert.equal(await on(),String(mode!=='reduce'))
+    if(mode==='off'){
+      assert.match(await page.textContent('#tilt-hint'),/motion access/)
+      await page.tap('#tilt')
+      assert.equal(await on(),'false')
+    }
+    if(mode==='free')await page.evaluate(()=>{
+      dispatchEvent(Object.assign(new Event('deviceorientation'),{beta:65,gamma:0}))
+    })
+    await page.tap('#play')
+    await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
+    const expected=Number(mode==='denied'||mode==='error')
+    assert.equal(await prompts(),expected)
+    assert.equal(await on(),String(mode==='free'))
+    if(expected)assert.match(await page.textContent('#camera-status'),/not allowed|unavailable/)
+    await page.keyboard.press('r')
+    await page.keyboard.press('Home')
+    assert.equal(await prompts(),expected)
+    if(mode==='free')await tiltFrames(page)
+    assert.deepEqual(errors,[])
+    console.log('Tilt',mode,'prompts:',await prompts())
+    await page.close()
+  }
+}
+async function tiltFrames(page){
+  // Observe the orbit used by the real WebGL camera, not the sensor targets.
+  await page.evaluate(async()=>{
+    const {PerspectiveCamera,Spherical}=await import('three')
+    const lookAt=PerspectiveCamera.prototype.lookAt
+    PerspectiveCamera.prototype.lookAt=function(target){
+      const {theta,phi}=new Spherical().setFromVector3(this.position.clone().sub(target))
+      window.orbit=[theta,phi]
+      return lookAt.apply(this,arguments)
+    }
+    advance(0)
+  })
+  await page.tap('#next')
+  await page.evaluate(()=>advance(2.6))
+  for(const angle of [0,90,270]){
+    if(angle===90){
+      await page.setViewportSize({width:844,height:390})
+      await page.waitForFunction(()=>document.querySelector('#stage').clientWidth===844,null,{polling:25})
+    }
+    const frame=async(name,alpha,beta,gamma)=>{
+      const orbit=await page.evaluate(({angle,alpha,beta,gamma})=>{
+        Object.defineProperty(screen.orientation,'angle',{configurable:true,value:angle})
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{alpha,beta,gamma}))
+        advance(0,2)
+        return window.orbit
+      },{angle,alpha,beta,gamma})
+      await page.screenshot({path:`output/tilt-${angle}-${name}.jpg`,quality:94})
+      return orbit
+    }
+    // Nearly upright. In landscape the heading controls horizontal motion,
+    // and the vertical tilt crosses the +/-90 degree gamma boundary.
+    const sign=angle===90?-1:1
+    const pose=(name,x,y)=>angle===0?frame(name,0,88+y,x):
+      y>1?frame(name,180+x,-180,sign*(y-91)):frame(name,(360+x)%360,0,sign*(89+y))
+    const [theta,phi]=await pose('centre',0,0)
+    for(const [name,x,y] of [['right',12,0],['up',0,12],['diagonal',12,12],['reverse',-12,-12]]){
+      const [a,b]=await pose(name,x,y)
+      for(const [offset,input] of [[a-theta,x],[phi-b,y]]){
+        const delta=offset*Math.sign(input)
+        assert(input?delta>.10&&delta<.17:Math.abs(offset)<.005,`${angle} ${name}: ${offset} for ${input}`)
+      }
+    }
+  }
+}
 async function cameraReview(page,press,advance,mobile){
   const dir=mobile?'portrait':'desktop'
   const centre=async()=>(await page.locator('#labels .gold span').boundingBox()).x
@@ -410,12 +497,8 @@ async function cameraReview(page,press,advance,mobile){
   }
   const on=()=>page.getAttribute('#tilt','aria-pressed')
   const before=await page.evaluate(()=>prompts)
-  await page.evaluate(()=>window.permission='denied')
   await press('#tilt')
-  assert.equal(await on(),'false')
-  assert.match(await page.textContent('#camera-status'),/not allowed/)
-  await page.evaluate(()=>window.permission='granted')
-  await press('#tilt')
+  assert.equal(await on(),'true')
   await tilt(63,-12)
   await tilt(63.6,-11.7)
   assert.equal(await position(),home)
@@ -446,7 +529,7 @@ async function cameraReview(page,press,advance,mobile){
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.waitForSelector('#tilt[aria-pressed=false]',{state:'attached'})
   await press('#tilt')
-  assert.equal(await page.evaluate(()=>prompts),before+2)
+  assert.equal(await page.evaluate(()=>prompts),before)
   await page.emulateMedia({reducedMotion:'no-preference'})
   await press('#tilt')
   await tilt(null,null)
@@ -465,9 +548,8 @@ async function openingReview(page,press,step,mobile){
   await capture('default')
   if(mobile){
     await page.touchscreen.tap(180,409)
-    assert.equal(await page.evaluate(()=>prompts),0)
-    await page.evaluate(()=>window.permission='granted')
-    await press('#tilt')
+    assert.equal(await page.evaluate(()=>prompts),1)
+    assert.equal(await page.getAttribute('#tilt','aria-pressed'),'true')
     await page.evaluate(()=>{
       for(const gamma of [0,14])dispatchEvent(Object.assign(new DeviceOrientationEvent('deviceorientation'),{beta:50,gamma}))
     })
@@ -1161,6 +1243,14 @@ async function checkSound(engine,autoplay,mobile){
       const connect=AudioNode.prototype.connect,start=AudioBufferSourceNode.prototype.start
       const probe=window.probe={outputs:0,readings:0,starts:0}
       window.addEventListener('story-start',()=>probe.starts++)
+      if(!autoplay&&mode==='quick'){
+        DeviceOrientationEvent.requestPermission=async()=>{
+          probe.gesture=navigator.userActivation.isActive
+          await new Promise(resolve=>setTimeout(resolve,3300))
+          probe.promptEnd=[probe.ctx.currentTime,probe.readings,probe.starts,document.getElementById('start').hidden]
+          return 'granted'
+        }
+      }else if(!autoplay)DeviceOrientationEvent.requestPermission=async()=>'denied'
       if(mode==='quick'||mode==='during'){
         // Sample inside the page so browser round trips cannot miss the intro.
         document.addEventListener('click',e=>{
@@ -1240,10 +1330,14 @@ async function checkSound(engine,autoplay,mobile){
       else await page.keyboard.press('Space')
     }
     await page.waitForFunction(()=>probe.ctx.currentTime-probe.origin>2.3,null,{polling:40,timeout:20000})
-    const {pressed,intro,before,mutedAt,origin,loaded,starts}=await page.evaluate(()=>{
-      const {pressed,intro,before,mutedAt,origin,loaded,starts}=probe
-      return {pressed,intro,before,mutedAt,origin,loaded,starts}
+    const {pressed,intro,before,mutedAt,origin,loaded,starts,promptEnd,gesture}=await page.evaluate(()=>{
+      const {pressed,intro,before,mutedAt,origin,loaded,starts,promptEnd,gesture}=probe
+      return {pressed,intro,before,mutedAt,origin,loaded,starts,promptEnd,gesture}
     })
+    if(!autoplay&&mode==='quick'){
+      assert(gesture&&promptEnd[0]>2.5&&origin>=promptEnd[0])
+      assert.deepEqual(promptEnd.slice(1),[0,0,false])
+    }
     if(mode==='quick'||mode==='during'){
       assert(intro>.0001&&intro<.055,`music after Play: ${intro}`)
       assert.deepEqual(before,[0,0,false])
@@ -1251,7 +1345,7 @@ async function checkSound(engine,autoplay,mobile){
     assert.equal(starts,1)
     if(!muted)assert(origin>=2.5,`short intro: ${origin}`)
     if(mode==='during')assert(origin>=mutedAt&&origin<Math.max(2.5,loaded+.1),`mute did not shorten intro: ${mutedAt} / ${origin}`)
-    const deadline=Math.max(loaded,mutedAt??pressed,muted?0:2.62)
+    const deadline=Math.max(loaded,mutedAt??pressed,muted?0:2.62,promptEnd?.[0]??0)
     assert(origin<deadline+.55,`unnecessary wait: ${origin} vs ${deadline}`)
     const during=await meter()
     assert(muted?during===0:during>.01,`first line level ${during}`)
@@ -1832,6 +1926,7 @@ async function cameraSheet(mobile,id){
 }
 try{
   if(process.argv.includes('--audience'))await audienceReview()
+  else if(process.argv.includes('--tilt'))await tiltReview()
   else if(soundCheck){
     await checkSound(browser,true,false)
     const blocked=await chromium.launch({args:['--autoplay-policy=document-user-activation-required']})

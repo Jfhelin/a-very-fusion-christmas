@@ -23,8 +23,9 @@
   <div id="camera-status" role="status"></div>
   <div id="start">
     <p>Santa’s got one last parcel. <span>GitHub Copilot Fusion has a train to catch.</span></p>
-    <button id="play" class="primary" disabled>▶ Play the story</button>
+    <button id="play" class="primary" aria-describedby="tilt-hint" disabled>▶ Play the story</button>
     <small id="loading">PREPARING THE MINIATURE</small>
+    <span id="tilt-hint" hidden></span>
   </div>
   <aside id="info" hidden><small id="kicker"></small><h2 id="title"></h2><p id="note"></p></aside>
   <section id="demos" hidden></section>
@@ -65,7 +66,7 @@
         <h3>Chapters</h3>
         <div id="chapters"></div>
         <p id="menu-guide"></p>
-        <p>Drag to orbit. Pinch or scroll to zoom. Tap Tilt on supported phones. Motion stays on this device.</p>
+        <p>Drag to orbit. Pinch or scroll to zoom. Tilt your phone left, right, up or down. Tap Tilt to switch it off or on. Motion stays on this device.</p>
       </section>
     </div>
     <p class="privacy">On the official site, GoatCounter counts opens, starts, the first two chapter completions and full plays without cookies. Choices and votes stay on this device.</p>
