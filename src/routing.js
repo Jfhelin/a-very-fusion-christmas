@@ -1,6 +1,7 @@
 import * as T from 'three'
-import {group,box,post,ball,ring,parcel,light,bulb,bake,pi,red,pine,teal,ice,trim,gold,wood,cream,iron,halo} from './world.js'
-import {ease,mix,set,sign,football,elf,fir,woodPanel} from './miniatures.js'
+import {group,box,post,ball,ring,parcel,simulatorParcel,light,bulb,bake,pi,red,pine,teal,ice,trim,gold,wood,cream,iron,halo} from './world.js'
+import {ease,mix,set,sign,elf,fir,woodPanel} from './miniatures.js'
+import {buildJunction} from './junction.js'
 
 const works=set(0x27171b)
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -62,7 +63,7 @@ const cylinders=names.map((name,i)=>{
   ball(lamp,0xffc651,0,1.85,0,.122,.113,.112,'lit')
   return {casing,fill,lamp,name}
 })
-const efforts=['Standard','High','Max']
+export const efforts=['Standard','High','Max']
 const stopAngle=2*pi/3
 post(dial,wood,0,0,0,3.5,.66,pi/2)
 post(dial,cream,0,0,.34,3.2,.138,pi/2)
@@ -111,6 +112,7 @@ ring(dial,gold,0,0,.826,.296)
 ball(dial,gold,0,0,.836,.226,.226,.105,'brass')
 box(dial,iron,0,0,.94,.24,.038,.017,.53)
 const decision=group(works)
+const specimen=simulatorParcel(decision,0,0,0,1.42)
 const hub=group(decision)
 for(const r of [.87,1.01])ring(hub,gold,0,0,0,r)
 post(hub,teal,0,0,-.08,.89,.21,pi/2)
@@ -126,11 +128,33 @@ const wires=Array.from({length:4},()=>{
 })
 bake(works)
 
-// Fictional examples, not an implementation of the classifier. Even with the
-// dial left on High, changing the parcel changes both sides of the output.
+// Use the desk instrument again, screen-aligned so the three stops remain
+// touchable even if the viewer is orbiting the village or rolling the phone.
+const consoleScene=set()
+consoleScene.background=consoleScene.fog=null
+const readingLight=new T.DirectionalLight(0xfff1dc,2.7)
+readingLight.position.set(-2,3,6)
+consoleScene.add(readingLight)
+const selector=dial.clone()
+consoleScene.add(selector)
+selector.children[dial.children.indexOf(dialLabels)].visible=false
+const hand=selector.children[dial.children.indexOf(needle)]
+const face=new T.OrthographicCamera(-3.6,3.6,3.6,-3.6,.1,16)
+face.position.z=8
+export function drawSelector(renderer,rect,position){
+  hand.rotation.z=(1-position)*stopAngle
+  renderer.autoClear=false
+  renderer.clearDepth()
+  renderer.setViewport(rect.left,innerHeight-rect.bottom,rect.width,rect.height)
+  renderer.render(consoleScene,face)
+  renderer.setViewport(0,0,innerWidth,innerHeight)
+  renderer.autoClear=true
+}
+
+// Only the simulator on High is the observed run. Keep identities blind.
 const examples=[
   [['Single','A · light'],['Single','C · medium']],
-  [['Single','A · medium'],['Critique','C · deep draft\nB · high review\nC · deep revision']],
+  [['Single','A · medium'],['Cascade','Draft → Judge\n→ Repair']],
   [['Cascade','A · light draft\nB · high judge\nC · deep if needed'],['Critique','C · deep draft\nA · deep review\nC · deep revision']]
 ]
 export const illustratedTask=(entry,t,state)=>state.task??Number(t>=entry.marks.steps-.47)
@@ -143,6 +167,7 @@ export function effortPosition(elapsed,state){
 function junction(shot,t,entry,state,hint){
   const {portrait,eye,at,tags}=shot
   const task=illustratedTask(entry,t,state)
+  const observed=task===1&&state.effort===1
   const [workflow,models]=examples[state.effort][task]
   const compact=portrait&&shot.height<690
   const centre=new V(0,3.15,0)
@@ -153,6 +178,9 @@ function junction(shot,t,entry,state,hint){
   eye.set(0,compact?2.14:3.04,portrait?Math.max(13.7,6.3/shot.aspect):Math.max(16.3,24/shot.aspect))
   at.set(0,eye.y,0)
   hub.position.copy(centre)
+  specimen.box.visible=task===1
+  specimen.box.position.set(0,centre.y+.39,.12)
+  specimen.box.rotation.y=.36
   const motion=reducedMotion.matches?t:shot.elapsed
   hub.rotation.z=motion*.32
   wires.forEach(({lead,spark},i)=>{
@@ -169,12 +197,13 @@ function junction(shot,t,entry,state,hint){
   dial.position.y-=.27
   dial.scale.setScalar(.294)
   const above=new V(0,1.02,.2)
-  tags.push([task?'Simulator':'Rename + docs',ports[0].clone().add(above),'small'])
+  tags.push([task?'Football simulator':'Rename + docs',ports[0].clone().add(above),task?'small ribbon':'small'])
   tags.push([`Effort: ${efforts[state.effort]}`,ports[1].clone().add(new V(0,1.16,.2)),'small'])
   tags.push(['Fusion',centre,'gold'])
-  tags.push([`Workflow\n${workflow}`,ports[2],'choice'])
-  tags.push([`Model & reasoning\n${models}`,ports[3],'choice'])
-  hint('Task analysis + effort guide both choices','Illustrative routes · A, B and C are example models.','')
+  tags.push([`${observed?'In this run':'Workflow'}\n${workflow}`,ports[2],'choice'])
+  tags.push([`${observed?'Model roles':'Model & reasoning'}\n${models}`,ports[3],'choice'])
+  hint(observed?'Football simulator + High → Cascade':'Task analysis + effort guide both choices',
+    observed?'In this run · Other runs can take a different route.':'Illustrative routes · A, B and C are example models.')
 }
 // Move the lens around a travelling aim point. The framing follows the reading,
 // not the selected example, so clicking a different input never steers the camera.
@@ -312,7 +341,7 @@ function bench(g,x,z,label,c=teal){
   if(g===solo){
     sign(g,label,x,3.31,z+.27,3.04,.67)
     for(const s of [-1,1])post(g,gold,x+s*1.31,2.38,z+.22,.054,2.29)
-  }else if(g!==critique)sign(g,label,x,.91,z+.856,2.67,.654).rotation.x=-.29
+  }
   for(const s of [-1,1]){
     post(g,gold,x+s*1.21,1.64,z+.49,.041,.73)
     ball(g,0xffb742,x+s*1.21,2.37,z+.49,.079,.079,.079,'lit')
@@ -322,25 +351,37 @@ function bench(g,x,z,label,c=teal){
   for(let j=-3;j<=3;j++)ball(g,0xffc84b,x+j*.33,1.31,z+.881,.042,.042,.042,'lit')
   return figure
 }
-function cart(g,c=red){
+function flatbed(g){
   const car=group(g)
   box(car,teal,0,.54,0,1.13,.327,1.36)
   box(car,gold,0,.739,0,1.16,.072,1.46)
   for(const s of [-1,1])for(const end of [-1,1])post(car,iron,s*.394,.299,end*.429,.166,.14,0,pi/2)
+  return car
+}
+function cart(g,c=red){
+  const car=flatbed(g)
   parcel(car,0,.776,0,.817,c)
   return car
+}
+function simulatorCart(g){
+  const car=flatbed(g)
+  return {car,...simulatorParcel(car,0,.776,0,1.04)}
+}
+function lantern(g,x,z){
+  post(g,iron,x,.631,z,.06,1.26)
+  post(g,gold,x,1.07,z,.16,.131)
+  ball(g,0xffb84e,x,1.32,z,.141,.198,.141,'lit')
+  ball(g,ice,x,1.57,z,.203,.097,.203)
+  pool(g,x,z,3.44,0xffb345)
 }
 const [solo,cascade,critique,switches,tunnel]=yards
 for(const g of [solo,cascade,critique])for(const s of [-1,1]){
   lodge(g,s*3.9,-7.88,-s*.19,s<0?red:pine)
   for(let j=0;j<3;j++)lodge(g,s*(g===solo?4.29:7.58),j*4.3-4.11,-s*1.22,j%2?teal:red)
-  if(g!==critique)for(let j=0;j<6;j++){
-    const x=s*(j<4?2.61:4.66),z=5.38-j*1.67
-    post(g,iron,x,.631,z,.06,1.26)
-    post(g,gold,x,1.07,z,.16,.131)
-    ball(g,0xffb84e,x,1.32,z,.141,.198,.141,'lit')
-    ball(g,ice,x,1.57,z,.203,.097,.203)
-    pool(g,x,z,3.44,0xffb345)
+  if(g===solo)for(let j=0;j<6;j++)lantern(g,s*(j<4?2.61:4.66),5.38-j*1.67)
+  if(g===cascade){
+    lantern(g,s*3.48,5.14)
+    lantern(g,s*5.02,8.33)
   }
 }
 for(const g of [solo,cascade,critique]){
@@ -365,14 +406,7 @@ for(let i=1;i<6;i++){
 rail(solo,0,7,0,-6)
 bench(solo,0,-6,'One model',trim)
 const singleCart=cart(solo)
-rail(cascade,0,6,0,0)
-bench(cascade,0,6.46,'Draft')
-bench(cascade,2.08,.85,'Judge',trim)
-for(const s of [-1,1]){
-  rail(cascade,0,0,s*4.45,-5.31)
-  bench(cascade,s*4.45,-5.88,s<0?'Accept':'Repair',s<0?pine:red)
-}
-const draft=cart(cascade)
+const atJunction=buildJunction(cascade,simulatorCart(cascade),rail,pool)
 const author=bench(critique,-3.08,0,'Original author',red)
 const reviewer=bench(critique,3.08,0,'Independent reviewer')
 rail(critique,-3.53,1.84,3.53,1.84)
@@ -400,7 +434,7 @@ const traffic=routes.map((label,i)=>{
   const x=(i-1)*5.49,turn=Math.atan2(-x,7.2),color=[red,pine,teal][i]
   lodge(switches,x,-4.85,turn*.34,color)
   rail(switches,0,2.44,x,-4.76)
-  const car=cart(switches,color)
+  const car=i===1?simulatorCart(switches).car:cart(switches,color)
   const lights=group(switches)
   for(let j=2;j<24;j++){
     const f=j/26
@@ -413,7 +447,8 @@ for(const s of [-1,1])for(let j=0;j<3;j++){
   parcel(switches,s*(6.18+.49*j),0,j*2.85-1.8,1.03,j%2?teal:red)
 }
 rail(tunnel,0,7,0,-8)
-const carrier=group(tunnel),leather=football(tunnel,0,0,0,.563)
+const carrier=group(tunnel)
+const cargo=simulatorParcel(carrier,0,.86,0,1.28)
 box(carrier,teal,0,.521,0,1.431,.51,1.6)
 box(carrier,gold,0,.812,0,1.46,.095,1.62)
 for(let k=0;k<23;k++){
@@ -427,7 +462,8 @@ light(yard,-3,5,1,21,12)
 bake(yard)
 export function routeRide(shot,entry,t,u,state,hint){
   const {eye,at,portrait}=shot
-  yards.forEach((g,i)=>g.visible=entry.id===modes[i])
+  const id=entry.id==='credits'||entry.id==='sequence'?'cascade':entry.id
+  yards.forEach((g,i)=>g.visible=id===modes[i])
   const dx=portrait?0:-1.74
   if(solo.visible){
     const z=mix(5,-4.46,ease(t,.31,entry.cues[0][1]+.15))
@@ -436,16 +472,7 @@ export function routeRide(shot,entry,t,u,state,hint){
     at.set(dx*.61,1.97,z-1.25)
     hint('Single','One model completes the work.','Illustrative route · 1 of 3')
   }else if(cascade.visible){
-    const {accept,repair}=entry.marks
-    const s=state.accept?-1:1,b=ease(t,state.accept?accept:repair,entry.cues.at(-1)[1]-.08)
-    draft.position.set(s*b*3.82,0,4.74*(1-ease(t,.71,3.51))-4.56*b)
-    draft.rotation.y=.7*(ease(t,accept-.12,accept+.36)-(state.accept?0:2*ease(t,repair-.22,repair+.35)))
-    eye.set(1.03-u*1.5,portrait?15.11:19.9,portrait?18.7:21.4)
-    at.set(0,.12,portrait?.5:1.34)
-    const accepted=state.accept||t<repair
-    const detail=t<3.1?'An efficient model drafts.':t<accept?'A judge checks the draft.':state.accept?'Accepted. No repair needed.':accepted?'The judge can accept the draft…':'Escalated for a stronger model to repair.'
-    hint('Cascade',detail)
-    if(t>accept-.16)shot.tags.push([accepted?'Accept':'Stronger repair',new V(accepted?-4.45:4.45,2.93,-5.88),'gold small'])
+    atJunction(shot,entry,t,state.accept,reducedMotion.matches,hint)
   }else if(critique.visible){
     const m=entry.marks,send=ease(t,m.draft+.21,m.review+.23),back=ease(t,m.feedback-.09,m.author-.23)
     author.rotation.set(t>=m.author?.14+.1*Math.sin(t*14):.04,.34,0)
@@ -467,6 +494,7 @@ export function routeRide(shot,entry,t,u,state,hint){
     hint('Critique',detail)
   }else if(switches.visible){
     const starts=[entry.marks.right,entry.marks.workflow,entry.marks.each]
+    changeover.rotation.y=0
     for(const [i,{x,label,car,lights,turn}] of traffic.entries()){
       const dt=t-starts[i],move=ease(dt,0,1.59)
       car.visible=dt>-.64
@@ -482,10 +510,12 @@ export function routeRide(shot,entry,t,u,state,hint){
   }else{
     const z=3.42-8.11*ease(u,.23,1)
     carrier.position.z=z
-    leather.position.set(mix(-2.94,0,ease(t,0,.72)),1.37+.77*Math.sin(pi*ease(t,0,.41))+.29*Math.sin(pi*ease(t,.41,.63)),z)
-    leather.rotation.z=-6*ease(t,0,.72)
+    const close=ease(t,.77,1.46)
+    cargo.lid.rotation.x=-1.81*(1-close)
+    cargo.leather.position.y=.448+.84*(1-ease(t,.2,.86))+.3*Math.sin(pi*ease(t,.3,.71))
+    cargo.leather.rotation.z=-3*ease(t,0,.86)
     eye.set(.67,2.33,z+4.28-2.41*ease(u,.75,1))
-    at.set(0,1.37,z-.81)
+    at.set(0,1.65+.43*(1-close),z-.81)
   }
   return yard
 }

@@ -1,9 +1,9 @@
-import {book,production,tracks} from './book.js'
-import {openGlobe,mute,prepare,play,pause,clock} from './sound.js'
+import {book,production,tracks,secondBill} from './book.js'
+import {openGlobe,mute,prepare,play,pause,clock,sipTail,lightTurns,detent} from './sound.js'
 import {draw} from './stage.js'
 import {extendDesk} from './opening.js'
-import {effortPosition,illustratedTask} from './routing.js'
-import {compare,highlightStep,invite} from './comparison.js'
+import {efforts,effortPosition,illustratedTask} from './routing.js'
+import {compare,invite} from './comparison.js'
 import {costs} from './season.js'
 import {cameraControls} from './look.js'
 
@@ -74,6 +74,41 @@ function openingReset(){
   if(!moved)button?.remove()
   else if(!button)action('Reset view',view).id='reset-view'
 }
+function turnLights(effort,t,manual){
+  const dial=state.lighting
+  if(manual)dial.manual=true
+  if(dial.effort===effort)return
+  const from=paused?effort:effortPosition(t,dial)
+  dial.effortMove={from,at:t,duration:.24+.25*Math.abs(effort-from)}
+  dial.effort=effort
+  for(const [i,b] of Array.from($('actions').children).entries())b.setAttribute('aria-pressed',String(i===effort))
+  if(!paused)detent()
+}
+function illuminate(entry,t){
+  const dial=state.lighting
+  if(t>=entry.duration-sipTail){
+    if($('actions').childElementCount)$('actions').replaceChildren()
+    return
+  }
+  const [high,max]=dial.turns
+  if(!dial.manual&&t>=high)turnLights(t<max?1:2,t<max?high:max,false)
+  state.lightLevel=effortPosition(t,dial)
+}
+const actions=$('actions')
+function aimDial(e){
+  const {left,top,width}=actions.getBoundingClientRect()
+  const x=e.clientX-left-width/2,y=top+width/2-e.clientY
+  if(Math.hypot(x,y)>width*.1)turnLights(Math.abs(x)<1.73*y?1:x<0?0:2,clock(),true)
+}
+actions.onpointerdown=e=>{
+  if(here().id!=='lights'||!e.isPrimary||e.button!==0)return
+  actions.setPointerCapture(e.pointerId)
+  if(e.target===actions)aimDial(e)
+  else turnLights(Array.from(actions.children).indexOf(e.target),clock(),true)
+}
+actions.onpointermove=e=>{
+  if(here().id==='lights'&&actions.hasPointerCapture(e.pointerId))aimDial(e)
+}
 function act(){
   $('actions').replaceChildren()
   transport()
@@ -96,7 +131,7 @@ function act(){
     for(const [i,label] of ['Rename','Simulator'].entries())action(label,()=>select('task',i),state.task===i)
   }
   if(id==='effort'){
-    for(const [i,label] of ['Standard','High','Max'].entries())action(label,()=>select('effort',i),state.effort===i)
+    for(const [i,label] of efforts.entries())action(label,()=>select('effort',i),state.effort===i)
   }
   if(['single','cascade','critique'].includes(id)){
     for(const name of ['single','cascade','critique'])action(name[0].toUpperCase()+name.slice(1),()=>go(name),name===id)
@@ -128,12 +163,21 @@ function act(){
     $('results').showModal()
     $('results').scrollTop=0
   }).className='primary'
-  if(id==='lights')action('Pull again',()=>go('lights'))
+  if(id==='lights'){
+    state.lighting={effort:0,manual:false,turns:lightTurns(here()),effortMove:{from:0,at:0,duration:1}}
+    for(const [i,label] of efforts.entries()){
+      const b=action(label,()=>turnLights(i,clock(),true))
+      b.setAttribute('aria-pressed',String(i===0))
+      b.setAttribute('aria-label',`${label}: ${['village','add the hillside','spell FUSION'][i]}`)
+    }
+  }
   openingReset()
 }
 function go(to,reason){
-  const target=typeof to==='string'?book.findIndex(item=>item.id===to):Math.max(0,Math.min(book.length-1,to))
+  let target=typeof to==='string'?book.findIndex(item=>item.id===to):Math.max(0,Math.min(book.length-1,to))
   if(pendingVote&&target>trialIndex)return
+  // Back from a later chapter must not manufacture a preference.
+  if(!state.vote&&target>trialIndex&&book[target].chapter===6)target=trialIndex
   if(checkpoints[here().id]&&target>index&&reason!=='next'&&reason!=='vote')return
   if($('results').open&&book[target].chapter!==7)$('results').close()
   index=target
@@ -142,6 +186,9 @@ function go(to,reason){
   look.center(false)
   const landing=book[index]
   current=landing.alternate&&state.route?{...landing,...landing.alternate,detour:true}:landing
+  if(landing.id==='credits'&&state.vote==='B'){
+    current={...landing,...secondBill,id:landing.id,track:secondBill.id}
+  }
   const entry=here()
   if(entry.id==='blind')pendingVote=true
   if(entry.id==='task')state.route=0
@@ -159,6 +206,10 @@ function go(to,reason){
   state.effortMove=null
   $('chapter').textContent=`0${entry.chapter}  /  ${labels[entry.chapter]}`
   if(entry.id==='blind'||index===0)state.vote=null
+  canvas.setAttribute('aria-label',entry.id==='credits'?
+    'This run only, in AI credits. A: Claude Sonnet 5.5, 240. B: Fusion High, 141. B used 99 fewer (41.25% less).':
+    entry.id==='sequence'?'B used Cascade on High. GPT-6.1 Sol drafted, GPT-6 Luna requested changes, Claude Opus 5.5 repaired.':
+    stageLabel)
   compare(entry,state,expanded=>{
     footer.inert=document.querySelector('nav').inert=expanded
     if(presenter&&!presenter.closed)presenter.document.body.inert=expanded
@@ -338,6 +389,7 @@ for(let i=1;i<=book.at(-1).chapter;i++)action(`${i} · ${labels[i]}`,async()=>{
   if(running)go(book.findIndex(item=>item.chapter===i))
 },false,$('chapters'))
 const canvas=$('stage')
+const stageLabel=canvas.getAttribute('aria-label')
 const look=cameraControls(canvas,state,{
   windowMode,running:()=>running,moved:openingReset,
   blocked:()=>paused||dialog.open||black.open||$('results').open||$('demos').classList.contains('expanded')
@@ -407,11 +459,11 @@ function tick(now=0){
     if(!checkpoints[entry.id]&&index<book.length-1){go(nextIndex(),'auto');requestAnimationFrame(tick);return}
     transport()
   }
-  document.querySelector('h1').hidden=running&&(entry.chapter<5||entry.chapter===7||entry.id==='lights')
+  document.querySelector('h1').hidden=running&&(entry.chapter<5||entry.chapter===7||['lights','credits','sequence'].includes(entry.id))
   if(entry.id==='effort')syncInputs()
+  if(entry.id==='lights')illuminate(entry,t)
   if(entry.id==='benchmark')costs(t,entry)
   if(entry.id==='blind')invite(entry.cues,t)
-  if(entry.id==='sequence')highlightStep(entry.cues,t)
   caption(entry,t)
   const span=entry.id==='stadium'?nextIndex()-index:1
   $('progress').style.width=running?`${100*(index+span*t/entry.duration)/book.length}%`:'0'
@@ -422,7 +474,7 @@ try{
   const response=await fetch('audio/times.json')
   if(!response.ok)throw Error('Missing audio/times.json. Rebuild the site with npm run build.')
   const times=await response.json()
-  for(const item of book){
+  for(const item of [...book,secondBill]){
     const timing=times[item.id]
     if(!timing||timing.cues.length!==(item.first?timing.lines:item.lines)?.length)throw Error(`Run npm run voice to update ${item.id}.`)
     Object.assign(item,timing)

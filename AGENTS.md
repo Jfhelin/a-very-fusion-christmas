@@ -48,7 +48,7 @@ Only the top-level [published story](https://jfhelin.github.io/a-very-fusion-chr
 
 Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, Chromium renders the timed effects, and FFmpeg masters the WAVs. These dependencies never ship in the site. The player generates the music live, separately from the voice and effects.
 
-`npm run voice -- --check` regenerates into ignored `output/` without modifying `audio/`. It checks timings and the ten standalone WAVs exactly. For `story.wav` and `detour.wav`, it reports one-step 16-bit rounding differences in synthesized samples and fails on larger changes. Different CPU, browser or FFmpeg builds can produce different results. Keep the committed masters for exact playback. `npm run voice` **without** `--check` replaces them.
+`npm run voice -- --check` regenerates into ignored `output/` without modifying `audio/`. It checks timings and the eleven standalone WAVs exactly, including both vote responses. For `story.wav` and `detour.wav`, it reports one-step 16-bit rounding differences in synthesized samples and fails on larger changes. Different CPU, browser or FFmpeg builds can produce different results. Keep the committed masters for exact playback. `npm run voice` **without** `--check` replaces them.
 
 With the built site running in another terminal, use the narrowest applicable review:
 
@@ -67,6 +67,8 @@ npm test -- --transport       # pause, camera input, reduced motion
 npm test -- --tilt            # phone permissions, opt-out and two-axis camera frames in both orientations
 npm test -- --window          # trial: full turns, screen event order, rotation lock, sliders and motion opt-in
 npm test -- --dial            # effort lever travel, hero and decision views at all three stops
+npm test -- --sweep           # automatic and manual village lighting, replay and the final sip
+npm test -- --cut             # output/directors-cut.mp4: stereo excerpts, including both vote responses
 npm test -- --sheets          # desktop/portrait review plus contact sheets in output/
 npm test -- --watch           # real-time run through all 24 automatic landings
 ```

@@ -1,10 +1,10 @@
 import {copyFileSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {dirname} from 'node:path'
-import {book, tracks} from '../src/book.js'
+import {book, secondBill, tracks} from '../src/book.js'
 
 const site = 'dist/a-very-fusion-christmas'
 const times = JSON.parse(readFileSync('audio/times.json'))
-for (const item of book) {
+for (const item of [...book,secondBill]) {
   const timing = times[item.id]
   if (!timing || timing.cues.length !== (item.first ? timing.lines : item.lines).length)
     throw Error(`Missing or outdated timing for ${item.id}. Run npm run voice.`)

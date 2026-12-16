@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {scene,station,santa,arms,wagon,engine,paths,pose,signals,workshopLights,lever,queue,parcels,steam,wheels,snow,group,box,post,ring,parcel,ball,light,bulb,bake,rand,pi,red,pine,teal,ice,trim,gold,wood,cream,halo} from './world.js'
-import {ease,set,fir,sign,football,elf,snowfall,woodPanel} from './miniatures.js'
+import {scene,station,santa,arms,wagon,engine,paths,pose,signals,workshopLights,lever,queue,parcels,steam,wheels,snow,group,box,post,ring,parcel,simulatorParcel,ball,light,bulb,bake,rand,pi,red,pine,teal,ice,trim,gold,wood,cream,halo} from './world.js'
+import {ease,set,fir,sign,elf,snowfall,woodPanel} from './miniatures.js'
 import {production} from './book.js'
 import {signTurn} from './sound.js'
 
@@ -160,7 +160,8 @@ export function globe(shot,t,done=false,flip=0){
 }
 
 const courier=elf(scene,1.52,0,4.6)
-football(courier,0,.858,.59,.413)
+const delivery=simulatorParcel(courier,0,.334,.642,.644)
+delivery.box.rotation.y=pi/2
 const helpers=[elf(scene,-1.27,0,3.87,red),elf(scene,1.28,0,3.87,teal)]
 const inspection=group(scene)
 ring(inspection,gold,0,0,0,.378)
@@ -206,14 +207,19 @@ const highlight=light(newShop,0,3.4,2.22,24,6,0xffb54b)
 bake(scene)
 const V=T.Vector3
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
-function relax(shot,t,end){
-  const step=ease(t,.28,2.2),raise=ease(t,end-.78,end+.73)-ease(t,end+1.7,end+2.75)
+const santaNeck=santa.getObjectByName('neck')
+function relax(shot,t,end,home){
+  const step=home?1:ease(t,.28,2.2)
+  const surprise=home?0:ease(t,end+.82,end+1.23)
+  const raise=home?ease(t,.19,1.36)-ease(t,2.44,3.48):.74*ease(t,end-.78,end+.81)-.58*surprise
+  const sip=home?ease(t,1.27,1.98)-ease(t,2.34,2.95):0
   santa.position.x-=.44*step
   santa.position.y+=.052*Math.abs(Math.sin(step*2*pi))
   santa.rotation.y=.28*step
   santa.rotation.x=-.064*raise
-  mug.position.set(-.39+raise*.29,.827+raise*.49,.772)
-  mug.rotation.x=-.42*raise
+  santaNeck.rotation.set(-.18*sip-.13*surprise,-.81*surprise,.08*surprise)
+  mug.position.set(-.39+raise*.32,.827+raise*.405+.09*sip,.817-.035*raise)
+  mug.rotation.x=-.14*raise-.53*sip
   for(const [i,arm] of arms.entries()){
     arm.rotation.x=-.04-.91*raise
     arm.rotation.y=i?-.28-.67*raise:-.19+.78*raise
@@ -225,9 +231,9 @@ function relax(shot,t,end){
     w.scale.setScalar(.14+a*.149)
     w.material.opacity=.57*(1-a)
   })
-  const arc=reducedMotion.matches?.81:ease(t,0,end+2.75)
+  const arc=reducedMotion.matches?.81:home?.65+.35*ease(t,0,4.4):ease(t,0,end+2.75)
   const angle=.89-.44*arc
-  const distance=shot.portrait?4.34:3.78
+  const distance=(shot.portrait?4.34:3.78)-(home?.53:0)
   const target=new V(-.53-.31*step,1.68,2.13)
   const lens=target.clone().add(new V(Math.sin(angle)*distance,.91-.25*arc,Math.cos(angle)*distance))
   shot.at.copy(station.localToWorld(target))
@@ -246,13 +252,15 @@ export function dispatch(shot,entry,t,u,state,hint){
   extra.visible=id==='choices'
   helpers.forEach((e,i)=>{
     e.visible=introduction||(id==='elf'&&t>=marks.same-.22)
+    if(!e.visible)return
     const arrival=introduction?t-marks.elves:t-marks.same
     const f=ease(arrival,i*.28,i*.28+1.19)
     e.position.set((i?1:-1)*(1.24+(1-f)*3.3),.05+.093*Math.abs(Math.sin(f*pi*3)),4.08)
     e.rotation.y=(i?-.41:.41)+.08*Math.sin(3*t+i)
     e.rotation.z=.067*Math.sin(4*t+i)
   })
-  mug.visible=id==='cocoa'
+  mug.visible=id==='cocoa'||id==='lights'
+  santaNeck.rotation.set(0,0,0)
   santa.position.set(-.39,.44,1.91)
   santa.rotation.set(0,0,0)
   for(const arm of arms){arm.rotation.set(0,0,0);arm.position.z=.11}
@@ -260,7 +268,7 @@ export function dispatch(shot,entry,t,u,state,hint){
   eye.set(...(portrait?[4.3,5.5,14.3]:[4.4,4.42,12.5])).lerp(new T.Vector3(...(portrait?[.2,9,18.7]:[.84,7.69,17.6])),wide)
   at.set(...(portrait?[-1.48,1.1,4.6]:[-1.37,1.61,4.6])).lerp(new T.Vector3(...(portrait?[0,.38,2.1]:[0,1.32,1.9])),wide)
   const path=paths[state.route],side=state.route?1:-1
-  const delivered=introduction||['under','elf','choices','cocoa'].includes(id)
+  const delivered=introduction||['under','elf','choices','cocoa','lights'].includes(id)
   const d=10.35+(path.getLength()-11.92)*(delivered?1:id==='dispatch'?ease(t,.47,3.93):0)
   pose(engine,path,d)
   pose(wagon,path,d-2.58)
@@ -294,12 +302,20 @@ export function dispatch(shot,entry,t,u,state,hint){
     at.set(0,1.793,6.15).lerp(portrait?new T.Vector3(0,4.01,14.1):new T.Vector3(.29,4.43,12.2),pull)
     shot.focus=T.MathUtils.lerp(portrait?3.25:2.36,portrait?28:19,ease(beat,.23,1.57))
     if(id==='parcel'&&t>marks.presents-.28){
+      const detail=ease(t,entry.cues[5][1]-.19,marks.elves-1.03)
+      const target=parcels[1]
+      if(!reducedMotion.matches){
+        eye.lerp(target.clone().add(new V(2.74,1.74,-3.97)),detail)
+        at.lerp(target,detail)
+        shot.focus=eye.distanceTo(at)
+      }
       taskNames.forEach((text,i)=>{
-        const right=i%2,row=Math.floor(i/2)
+        const right=i%2,row=right?2-Math.floor(i/2):Math.floor(i/2)
         const narrow=innerWidth/innerHeight<.9
         const x=narrow?.423:Math.max(.31,226/innerWidth)
         const show=ease(t-marks.presents,i*.32-.28,i*.32+.21)
-        tags.push([text,parcels[[2,9,7,14,17,27][i]],`paper ${right?'right':'left'}`,show,
+        const featured=i===5
+        tags.push([text,parcels[[2,27,7,14,17,1][i]],`paper ${right?'right':'left'}${featured?' ribbon':''}`,featured?show:show*(1-detail),
           [right?1-x:x,(narrow?.692:.68)-row*(narrow?.208:.213)+.025*(1-show)]])
       })
     }
@@ -349,6 +365,8 @@ export function dispatch(shot,entry,t,u,state,hint){
     if(end>.85)hint('Rename delivered','Documentation updated.',state.route?'Advanced model':'Fast model')
   }else if(id==='elf'){
     const compare=ease(t,marks.same-1.2,marks.same+1.2)
+    delivery.lid.rotation.x=-1.84*(ease(t,1.75,2.56)-ease(t,marks.same-1.5,marks.same-.84))
+    delivery.leather.position.y=.448-.274*delivery.lid.rotation.x
     courier.position.x=1.55+2.6*(1-ease(t,0,2.36))-1.55*compare
     courier.position.z=4.6+2.99*compare
     courier.position.y=.14*Math.abs(Math.sin(t*7))*(1-ease(t,1.94,2.5))+.035*Math.sin(t*3)
@@ -366,7 +384,7 @@ export function dispatch(shot,entry,t,u,state,hint){
     highlight.intensity=100+64*Math.cos(5*ding)
     if(ding>0)tags.push(['New model',new V(2.15,8.39,-17.8),'gold'])
     else hint('Still choosing by hand?','Every task. Thousands of developers.','A growing village')
-  }else if(id==='cocoa')relax(shot,t,entry.cues[0][1])
+  }else if(mug.visible)relax(shot,t,entry.cues[0][1],id==='lights')
   else if(id==='under'){
     const dive=ease(t,marks.under-.71,marks.under+.89)
     lever.rotation.z=.5-.96*ease(t,marks.under-.69,marks.under-.26)

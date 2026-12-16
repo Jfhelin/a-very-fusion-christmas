@@ -28,7 +28,9 @@ I used a **Project in the GitHub Copilot app** as my production desk. I kept fee
 
 The railway gave us a way to show the idea: **you choose the effort; Fusion chooses the workflow and the models for each step.** You can look inside the dispatch desk, change the task or the effort, and watch the route change. Later you can try two working football simulators and vote before you find out which model built which.
 
-![The train crosses the village as GitHub Copilot Fusion lights up the hillside](docs/lights.jpg)
+Follow the turquoise ribbon from the queue to the stadium. When the train comes home, try the dial yourself: **Standard** lights the village, **High** adds the hillside, and **Max** spells out FUSION. Tap a label, drag the handle or press **1**, **2** or **3**. Leave it alone and the dial turns for you.
+
+![The ribboned parcel crosses the village as the lights spell FUSION](docs/lights.jpg)
 
 ## Finding the voice
 

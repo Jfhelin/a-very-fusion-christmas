@@ -3,9 +3,10 @@ import {scene} from './world.js'
 import {lens,reflections} from './finish.js'
 import {frameCamera} from './look.js'
 import {globe,dispatch} from './opening.js'
-import {clockwork,routeRide} from './routing.js'
+import {clockwork,routeRide,drawSelector} from './routing.js'
 import {match} from './stadium.js'
 import {finale} from './finale.js'
+import {sipTail} from './sound.js'
 
 const canvas=document.querySelector('#stage')
 const renderer=new T.WebGLRenderer({canvas})
@@ -77,8 +78,10 @@ export function draw(entry,elapsed,state,hint){
     entry.id==='tunnel'?(entry.duration-t)/.53:entry.id==='stadium'?t/.39:1
   const fade=T.MathUtils.smoothstep(iris,0,1)
   canvas.style.opacity=entry.id==='under'?fade:.4+.6*fade
-  const drawSet=station?dispatch:stages[entry.chapter]
-  const world=entry.id==='globe'?globe(shot,t):drawSet(shot,entry,t,u,state,(...args)=>details=args)
+  const sip=entry.id==='lights'&&t>=entry.duration-sipTail
+  const junction=entry.id==='credits'||entry.id==='sequence'
+  const drawSet=station||sip?dispatch:junction?routeRide:stages[entry.chapter]
+  const world=entry.id==='globe'?globe(shot,t):drawSet(shot,entry,sip?t-entry.duration+sipTail:t,u,state,(...args)=>details=args)
   hint(...(details??['']))
   world.environment=scene.environment
   world.environmentIntensity=.38
@@ -86,5 +89,6 @@ export function draw(entry,elapsed,state,hint){
   renderer.shadowMap.needsUpdate=world===scene&&!scene.userData.lit
   if(world===scene)scene.userData.lit=true
   render(world,focus)
+  if(entry.id==='lights'&&!sip)drawSelector(renderer,document.getElementById('actions').getBoundingClientRect(),state.lightLevel)
   placeTags()
 }

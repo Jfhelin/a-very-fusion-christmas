@@ -1,5 +1,5 @@
-import {names,prices,question} from './takes.js'
-import {signTurn} from './sound.js'
+import {names,prices,reactions} from './takes.js'
+import {signTurn,sipTail} from './sound.js'
 
 export const production={asOf:'14 Dec 2026 · 21:05 CET',usd:'$99',credits:'9,900 AI credits'}
 
@@ -22,6 +22,8 @@ export const story=[
   ['tunnel',4,'Next stop: Boxing Day','tunnel',.66]
 ].map(([id,chapter,title,first,lead])=>({id,chapter,title,first,lead}))
 
+const bill=vote=>[[reactions[vote],.64],...prices.map(text=>[text,.4])]
+export const secondBill={id:'credits-b',lines:bill('B'),tail:2}
 export const ending=[
   ['stadium',5,'Boxing Day',[
     ['Boxing Day. One pass. One chance.',3.86],
@@ -41,18 +43,13 @@ export const ending=[
     'Then come back and tell me which one you’d keep.'
   ],3.6],
   ['names',6,'Who built each one?',[[names[0],.4],[names[1],.18]],1.2],
-  ['credits',6,'The bill for this pair',[
-    ...prices.map(text=>[text,.4]),
-    'That’s ninety nine fewer, or forty one point two five percent, in this comparison.'
-  ]],
+  ['credits',6,'The bill for this pair',bill('A'),secondBill.tail],
   ['sequence',6,'Cascade on High · Option B',[
-    'Here’s Cascade in action, with Fusion set to High.',
+    'Remember that ribbon? Here’s where it went.',
     'G P T six point one Sol wrote the first draft.',
     ['G P T six Luna reviewed it and requested changes.',.76],
-    ['Claude Opus five point five made the fixes and finished the job.',1.85],
-    [question,.49],
-    'This time, yes.',
-    'What matters is how much work each model does, and what that work costs.'
+    ['Claude Opus five point five made the fixes and finished the job.',.75],
+    'It’s not how many models you use. It’s how much work each one does, and what that work costs.'
   ],.54],
   ['season',7,'One match doesn’t make a season',[
     ['One match doesn’t make a season.',1.71],
@@ -61,10 +58,11 @@ export const ending=[
   ['benchmark',7,'Average API cost per task',[
     'And on the broader test, it cost the least per task among the top five.'
   ],3.9],
-  ['lights',8,'The last lever',[
-    ['One last lever.',1.24],
-    'You choose the effort. GitHub Copilot Fusion chooses the workflow and the right model for each step.'
-  ],3.39],
+  ['lights',8,'One last turn',[
+    ['One last turn of the dial.',1.22],
+    ['You choose the effort. GitHub Copilot Fusion chooses the workflow and the models.',1.08],
+    ['And the last parcel is on its way.',1.22]
+  ],sipTail],
   ['holiday',8,'A Christmas confession',[
     ['And now, a Christmas confession.',.6],
     'I built this in the GitHub Copilot app.',
@@ -79,4 +77,4 @@ export const ending=[
 }))
 export const book=[...story,...ending]
 // The stadium is part of the continuous story master; the remaining clips play individually.
-export const tracks=['story','detour',...ending.slice(1).map(entry=>entry.id)]
+export const tracks=['story','detour',...ending.slice(1).map(entry=>entry.id),secondBill.id]

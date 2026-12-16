@@ -66,24 +66,18 @@ export async function foley({cues,count,frames,rate,sound}){
   // Single, bright porcelain note, after the release line rather than under it.
   const ding=end('release')+.13
   for(const [f,g] of [[1174.66,.21],[2356,.072],[3114,.034],[4670,.022]])tone(ding,f,g,1.98)
-  for(const id of ['fast','advanced','accept','repair','author','right','workflow','each'])clunk(at(id)-.13)
+  for(const id of ['fast','advanced','author','right','workflow','each'])clunk(at(id)-.13)
+  const points=at('cascade')+4.66
+  noise(points-1.51,.36,580,1860,.15,1.5)
+  clunk(points)
+  tone(points+.023,103,.26,.29,49,.004,'triangle')
+  noise(points+.012,.19,1470,340,.23,1.1)
   for(const [i,id] of ['reasoning','code','debug','tools'].entries())
     tone(at(id)-.1,[587.33,739.99,880,1174.66][i],.082,.69)
   for(const id of ['find','rules','patterns','feedback'])clunk(at(id)-.12)
   clunk(at('steps')+.35)
   for(const [i,hz] of [146.83,220,293.66,369.99,440,587.33,1174.66].entries())
     tone(end('each')+.09*i,hz,.123,3.62,hz,.058)
-  const sip=end('cocoa')+.73
-  for(const t of [sip-.53,sip+1.69]){
-    tone(t,1030,.105,.51)
-    tone(t+.012,1913,.054,.29)
-  }
-  noise(sip,.74,1380,2660,.27,2.4)
-  noise(sip+.43,.35,3070,790,.196,2.1)
-  for(let i=0;i<10;i++)tone(sip+.12+.056*i,460+89*(i%3),.032,.079,916+i*37)
-  tone(sip+.89,282,.115,.21,102,.045)
-  tone(sip+1.33,587.33,.114,1.64)
-  tone(sip+1.54,880,.088,1.43)
   const ball=at('tunnel')-.57
   for(const dt of [0,.32,.53])tone(ball+dt,154,.24,.18,50,.004,'triangle')
   fx.gain.setTargetAtTime(0,count/frames-.48,.105)

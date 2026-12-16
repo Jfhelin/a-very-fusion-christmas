@@ -49,7 +49,7 @@ const direction=[
   ['right','The right models.',.48],
   ['workflow','The right workflow.',.42],
   ['each','For each task.',1.32],
-  ['cocoa','And Santa finally has time for that hot chocolate.',3.42],
+  ['cocoa','At last. A moment for hot chocolate.',3.42],
   ['tunnel','Is that a crowd I hear?',3.51]
 ]
 

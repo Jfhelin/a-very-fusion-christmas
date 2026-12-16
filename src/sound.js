@@ -63,7 +63,7 @@ function note(output,start,hz,duration,level,attack=.009,end=hz,wave='sine'){
   osc.stop(start+duration)
 }
 export function play(item,continuous,checkpoint){
-  const track=item.offset===undefined?item.id:item.detour?'detour':'story'
+  const track=item.track??(item.offset===undefined?item.id:item.detour?'detour':'story')
   const buffer=clips.get(track)
   // Carry the voice and foley through adjacent shots. Music never seeks.
   const carry=continuous&&track==='story'&&voice?.buffer===buffer
@@ -84,6 +84,38 @@ export const flips=[1.08,5.33]
 export const costHold=3
 // Relative to the last syllable of "yours". The score pulses every .43 s.
 export const signTurn={start:.28,amount:.9,second:3.9,joke:4.6,greeting:4.6+4*.43}
+export const sipTail=4.4
+export function lightTurns(entry){
+  const high=entry.cues[1][0]-.52
+  return [high,high+3]
+}
+export function detent(output=master,at=output.context.currentTime){
+  note(output,at,165,.145,.13,.003,59,'triangle')
+  note(output,at+.026,997,.085,.034,.003,348)
+}
+function cocoa(output,at){
+  const ctx=output.context
+  const sound=ctx.createBuffer(1,ctx.sampleRate*.81,ctx.sampleRate)
+  const samples=sound.getChannelData(0)
+  let seed=816
+  for(let i=0;i<samples.length;i++){
+    seed=seed*16807%2147483647
+    samples[i]=(seed/1073741824-1)*Math.sin(Math.PI*i/samples.length)**1.4*.46
+  }
+  const breath=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
+  breath.buffer=sound
+  filter.type='bandpass'
+  filter.Q.value=2
+  filter.frequency.setValueAtTime(1150,at)
+  filter.frequency.linearRampToValueAtTime(2670,at+.47)
+  filter.frequency.linearRampToValueAtTime(720,at+.81)
+  breath.connect(filter).connect(output)
+  breath.start(at)
+  for(let i=0;i<10;i++)note(output,at+.12+.056*i,460+89*(i%3),.079,.046,.007,916+i*37)
+  note(output,at+.89,282,.25,.18,.045,102)
+  note(output,at+1.93,1030,.53,.12)
+  note(output,at+1.94,1913,.29,.055)
+}
 export function stageSound(output,item,start){
   const ctx=output.context
   if(item.id==='season')for(const [i,t] of flips.entries()){
@@ -102,13 +134,17 @@ export function stageSound(output,item,start){
       note(output,start+.42,f,.82,.04,.085,f*.98)
     }
   }
-  if(item.id==='under'||item.id==='lights'){
+  if(item.id==='under'){
     note(output,start+.55,141,.22,.28,.006,48,'triangle')
     note(output,start+.63,1234,.12,.079,.005,814)
   }
-  if(item.id==='lights'){
-    for(let i=0;i<12;i++)note(output,start+2.08+i*.15,587.33*2**(i/12),.74,.067)
+  if(item.id==='credits'){
+    for(const [a] of item.cues.slice(1)){
+      for(let i=0;i<9;i++)note(output,start+a+.077*i,178+i%2*49,.081,.25,.003,63,'triangle')
+      note(output,start+a+.73,940,.17,.12,.004,486)
+    }
   }
+  if(item.id==='lights')cocoa(output,start+item.duration-sipTail+1.36)
   if(item.id==='holiday'){
     const flip=start+item.cues.at(-2)[1]
     const click=flip+signTurn.start
