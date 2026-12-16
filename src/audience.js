@@ -2,7 +2,8 @@ const project='a-very-fusion-christmas'
 const production=location.origin==='https://jfhelin.github.io'&&
   [`/${project}/`,`/${project}/index.html`].includes(location.pathname)
 
-if(production&&window===window.top&&window.name!=='fusion-notes'&&!navigator.webdriver){
+if(production&&new URLSearchParams(location.search).get('window')!=='1'&&
+  window===window.top&&window.name!=='fusion-notes'&&!navigator.webdriver){
   const sent=new Set()
   function count(event){
     const path=event?`${project}/${event}`:`/${project}`

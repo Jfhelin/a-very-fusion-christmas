@@ -386,6 +386,106 @@ async function transportReview(mobile,viewport){
   assert.deepEqual(errors,[])
   await page.close()
 }
+async function windowReview(){
+  const trial=new URL('?window=1',url).href
+  const portrait={width:390,height:844}
+  for(const mode of ['granted','denied','desktop']){
+    const mobile=mode!=='desktop'
+    const page=await browser.newPage({viewport:mobile?portrait:{width:1280,height:800},hasTouch:mobile,isMobile:mobile})
+    const errors=monitor(page)
+    await controlledClock(page,mode)
+    await page.goto(trial)
+    await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
+    const frame=async(name,pose)=>{
+      const actual=await page.evaluate(pose=>{
+        if(pose)orient(...pose)
+        advance(0,1)
+        return window.actual
+      },pose)
+      if(name)await page.screenshot({path:`output/window-${name}.jpg`,quality:94})
+      return actual
+    }
+    await page.evaluate(async()=>{
+      const {PerspectiveCamera,Euler,Quaternion,Vector3}=await import('three')
+      const update=PerspectiveCamera.prototype.updateMatrixWorld
+      PerspectiveCamera.prototype.updateMatrixWorld=function(){
+        update.apply(this,arguments)
+        const up=new Vector3(0,1,0).applyQuaternion(this.quaternion.clone().invert())
+        window.actual={roll:Math.atan2(up.x,up.y)*180/Math.PI,eye:this.position.toArray()}
+      }
+      // Rotate an upright screen in the room, then express that pose in
+      // the device's native axes, independent of the player's conversion.
+      window.orient=(screenAngle,twist,horizontal=0,vertical=0)=>{
+        Object.defineProperty(screen.orientation,'angle',{configurable:true,value:screenAngle})
+        const rad=Math.PI/180
+        const q=new Quaternion().setFromEuler(new Euler((90+vertical)*rad,0,horizontal*rad,'ZXY'))
+        q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0,0,1),(screenAngle-twist)*rad))
+        const {x,y,z}=new Euler().setFromQuaternion(q,'ZXY')
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{alpha:z/rad,beta:x/rad,gamma:y/rad}))
+      }
+    })
+    const neutral=await frame(mobile?'phone':'desktop')
+    assert.equal(await page.evaluate(()=>prompts),0)
+    if(mobile){
+      await page.tap('#tilt')
+      assert.equal(await page.evaluate(()=>prompts),1)
+      await page.evaluate(()=>document.querySelector('#camera-status').textContent='')
+    }
+    if(mode==='granted'){
+      for(const angle of [0,90,270]){
+        if(angle===90){
+          await page.setViewportSize({width:844,height:390})
+          await page.waitForFunction(()=>document.querySelector('#stage').clientWidth===844,null,{polling:25})
+        }
+        const first=await frame(`${angle}-clockwise`,[angle,20])
+        assert.ok(Math.abs(first.roll+20)<.01)
+        await page.tap('#recenter')
+        assert.ok(Math.abs((await frame(null,[angle,20])).roll+20)<.01)
+        const level=await frame(`${angle}-level`,[angle,0])
+        const reverse=await frame(`${angle}-reverse`,[angle,-20])
+        assert.ok(Math.abs(reverse.roll-20)<.01)
+        assert.ok(Math.hypot(...reverse.eye.map((v,i)=>v-first.eye[i]))<.001,'twist introduced orbit')
+        const right=await frame(null,[angle,0,10])
+        const up=await frame(null,[angle,0,0,10])
+        const diagonal=await frame(`${angle}-lean`,[angle,0,10,10])
+        assert.ok(right.eye[0]-level.eye[0]>.6&&Math.abs(right.eye[1]-level.eye[1])<.01)
+        assert.ok(up.eye[1]-level.eye[1]>.6&&Math.abs(up.eye[0]-level.eye[0])<.05)
+        assert.ok(diagonal.eye[0]-level.eye[0]>.6&&diagonal.eye[1]-level.eye[1]>.6)
+        await frame(null,[angle,20])
+        assert.ok(Math.abs((await frame(null,[angle,-75,0,-88])).roll+20)<.01,'nearly flat roll')
+      }
+      await page.tap('#tilt')
+      assert.ok(Math.abs((await frame(null,[270,20])).roll)<.01)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.tap('#tilt')
+      assert.equal(await page.getAttribute('#tilt','aria-pressed'),'false')
+    }else{
+      assert.equal(await page.getAttribute('#tilt','aria-pressed'),'false')
+      await page.locator('#twist').fill('20')
+      const manual=await frame('manual-'+mode)
+      assert.ok(Math.abs(manual.roll+20)<.01)
+      await page.locator('#side').fill('10')
+      await page.locator('#rise').fill('10')
+      const {eye}=await frame()
+      assert.ok(eye[0]-neutral.eye[0]>.6&&eye[1]-neutral.eye[1]>.6)
+      await page.mouse.move(190,330)
+      await page.mouse.down()
+      await page.mouse.move(260,360)
+      await page.mouse.up()
+      assert.notDeepEqual((await frame()).eye,eye)
+      await page.click('#recenter')
+      assert.deepEqual(await frame(),neutral)
+    }
+    assert.equal(await page.getAttribute('body','data-shot'),null)
+    await page.click('#play-muted')
+    await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
+    assert.equal(await page.isVisible('#window-controls'),false)
+    assert.equal(await page.evaluate(()=>prompts),Number(mobile))
+    assert.deepEqual(errors,[])
+    await page.close()
+    console.log('Window:',mode,'passed')
+  }
+}
 async function tiltReview(){
   const viewport={width:390,height:844}
   for(const mode of ['off','reduce','denied','error','free']){
@@ -995,13 +1095,14 @@ async function review(mobile){
   }
   await step(.1)
   await page.screenshot({path:`output/${dir}/orbit.jpg`})
-  await page.locator('input[type=range]').focus()
+  const scrub=page.getByRole('slider',{name:'Replay position relative to first contact'})
+  await scrub.focus()
   await page.keyboard.press('End')
   await step(.1)
   assert.match(await page.textContent('#title'),/^After/)
   await press('#actions button:first-of-type')
   await step(.1)
-  assert.equal(await page.inputValue('input'),'0')
+  assert.equal(await scrub.inputValue(),'0')
   await press('#actions button:last-of-type')
   await step(3.7)
   assert.equal(await page.textContent('#title'),'Goal!')
@@ -1785,7 +1886,7 @@ async function audienceReview(){
   await page.goto(site)
   await check(0) // WebDriver, including normal reviews of the live site.
   await page.addInitScript(()=>Object.defineProperty(navigator,'webdriver',{value:false}))
-  for(const base of [`http://localhost:8250/${project}/`,site.replace('jfhelin','fork'),site.replace(project,'other')]){
+  for(const base of [`http://localhost:8250/${project}/`,site.replace('jfhelin','fork'),site.replace(project,'other'),site+'?window=1']){
     await page.goto(base)
     await check(0)
   }
@@ -2062,6 +2163,7 @@ async function cameraSheet(mobile,id){
 try{
   if(process.argv.includes('--audience'))await audienceReview()
   else if(process.argv.includes('--score-check'))await checkScore()
+  else if(process.argv.includes('--window'))await windowReview()
   else if(process.argv.includes('--tilt'))await tiltReview()
   else if(soundCheck){
     await checkSound(browser,true,false,['muted','restore','quick','during','waited'])

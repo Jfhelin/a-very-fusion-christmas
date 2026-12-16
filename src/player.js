@@ -1,14 +1,16 @@
 import {book,production,tracks} from './book.js'
 import {openGlobe,mute,prepare,play,pause,clock} from './sound.js'
 import {draw} from './stage.js'
+import {extendDesk} from './opening.js'
 import {effortPosition,illustratedTask} from './routing.js'
 import {compare,highlightStep,invite} from './comparison.js'
 import {costs} from './season.js'
-import {cameraLook} from './look.js'
+import {cameraControls} from './look.js'
 
 const $=id=>document.getElementById(id)
 const footer=document.querySelector('footer'),dialog=$('controls'),black=$('black')
 const defaults={route:0,effort:1,task:null,accept:false}
+const windowMode=new URLSearchParams(location.search).get('window')==='1'
 const state={...defaults,angle:0,tilt:0,zoom:1,lookX:0,lookY:0}
 let resumeAfterApp=false
 let pendingVote=false
@@ -26,8 +28,7 @@ const checkpoints={
   benchmark:'Compare scores, costs and times, or select Next to continue.'
 }
 function view(){
-  look.reset()
-  Object.assign(state,{angle:0,tilt:0,zoom:1,lookX:0,lookY:0})
+  look.center()
   $('reset-view')?.remove()
 }
 const nextIndex=()=>here().id==='stadium'?book.findIndex(b=>b.id==='blind'):index+1
@@ -66,6 +67,7 @@ function syncInputs(){
   }
 }
 function openingReset(){
+  if(!running)return
   if(here().chapter!==1&&!['dispatch','choices','switches','tunnel'].includes(here().id))return
   const moved=Math.abs(Math.sin(state.angle/2))>.001||Math.abs(state.tilt)>.001||Math.abs(state.zoom-1)>.001
   const button=$('reset-view')
@@ -137,7 +139,7 @@ function go(to,reason){
   index=target
   end=false
   if(paused)setPause(false)
-  view()
+  look.center(false)
   const landing=book[index]
   current=landing.alternate&&state.route?{...landing,...landing.alternate,detour:true}:landing
   const entry=here()
@@ -207,6 +209,7 @@ async function start(silent=muted){
     starting=false
   }
   running=true
+  if(windowMode)document.querySelector('h1').textContent=document.title
   $('start').hidden=true
   footer.hidden=false
   go(0)
@@ -334,39 +337,16 @@ for(let i=1;i<=book.at(-1).chapter;i++)action(`${i} · ${labels[i]}`,async()=>{
   if(!running)await start()
   if(running)go(book.findIndex(item=>item.chapter===i))
 },false,$('chapters'))
-const pointers=new Map()
-let dragging=false
-const span=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
 const canvas=$('stage')
-const look=cameraLook(canvas,()=>pointers.size||paused||dialog.open||black.open||$('results').open||$('demos').classList.contains('expanded'))
-canvas.onpointerdown=e=>{
-  if(!running)return
-  look.reset()
-  if(!pointers.size)dragging=false
-  pointers.set(e.pointerId,e)
-  canvas.setPointerCapture(e.pointerId)
-}
-canvas.onclick=()=>{if(!running)start()}
-canvas.onlostpointercapture=e=>pointers.delete(e.pointerId)
-canvas.onpointermove=e=>{
-  const old=pointers.get(e.pointerId)
-  if(!old||old.x===e.x&&old.y===e.y)return
-  if(!dragging&&Math.hypot(e.x-old.x,e.y-old.y)<4)return
-  dragging=true
-  const pinch=pointers.size===2?span():0
-  pointers.set(e.pointerId,e)
-  if(pinch)state.zoom=Math.max(.5,Math.min(2,state.zoom*pinch/span()))
-  else{
-    state.angle-=(e.x-old.x)*.006
-    state.tilt=Math.max(-.38,Math.min(.88,state.tilt+(e.y-old.y)*.005))
-  }
-  openingReset()
-}
-canvas.onwheel=e=>{
-  if(!running||!e.deltaY)return
-  state.zoom=Math.max(.5,Math.min(2,state.zoom*Math.exp(e.deltaY*.001)))
-  openingReset()
-}
+const look=cameraControls(canvas,state,{
+  windowMode,running:()=>running,moved:openingReset,
+  blocked:()=>paused||dialog.open||black.open||$('results').open||$('demos').classList.contains('expanded')
+})
+if(windowMode){
+  extendDesk()
+  dialog.querySelector('.privacy').textContent='Window preview · No audience counts. Motion, choices and votes stay on this device.'
+  $('menu-guide').nextElementSibling.textContent='Drag to orbit. Pinch or scroll to zoom. Use Motion on a phone to keep the world level as you twist. Reset view to center your gaze.'
+}else canvas.onclick=()=>{if(!running)start()}
 addEventListener('keydown',async e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
   const k=e.key.toLowerCase()
@@ -399,6 +379,7 @@ addEventListener('keydown',async e=>{
     return next()
   }
   if(k==='v'||k==='n')return present()
+  if(windowMode&&!running&&(k==='escape'||k==='0'))return view()
   if(!running)return
   if(['arrowleft','arrowup','pageup','backspace'].includes(k))previous()
   if(k==='home')go(0)
@@ -414,7 +395,7 @@ function caption(entry,t){
   if($('caption').textContent!==text)$('caption').textContent=text
 }
 function tick(now=0){
-  look.update(state,now)
+  look.update(now)
   const entry=here()
   const raw=running?clock():0
   const t=Math.min(entry.duration,raw)
