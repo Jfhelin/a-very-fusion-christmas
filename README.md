@@ -18,6 +18,10 @@ The camera pulls back. The queue stretches up the hill. Every parcel is a softwa
 
 Earlier in my career, I worked on **pptPlex** at Office Labs. We wanted to give presenters a way out of the usual slide-by-slide sequence. You could zoom out, see the whole deck laid out in front of you, then zoom in on whichever slide made sense for the conversation.
 
+Lately, I’ve been wondering what happens if we take that idea one step further. What if, instead of zooming in on a slide, you could step inside a world generated just for the idea you’re trying to explain?
+
+Could this little snow globe be a glimpse of PowerPoint in ~~2030~~ 2028? 🙂
+
 This time, I started with a PowerPoint deck about GitHub Copilot Fusion. I rewrote the speaker notes to get clear on what I wanted people to take away. Then Astra and I went through the slides, the notes and the animations together. We looked at what each reveal was trying to explain and turned that sequence into a story.
 
 I used a **Project in the GitHub Copilot app** as my production desk. I kept feeding it ideas and feedback as I watched each cut: pull the camera back a little further, give the joke another beat, let me look around inside the desk. The Project routed the work to separate sessions when it could and kept related changes together so they didn’t get in each other’s way.
