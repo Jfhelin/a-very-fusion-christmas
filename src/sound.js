@@ -1,25 +1,21 @@
-let ctx,master,prelude,preludeTimer,bus,music,effects,voice,next,beat,start,cues=[],finish=Infinity
-let mixEnd=0,held=false
+let ctx,master,score,voice,start,mixEnd
+let firstNote,audibleFrom,remaining
+let prelude=true
 const clips=new Map()
-export const globeScore={level:.46,interval:.56,lead:.12}
+export const globeScore={level:.72,interval:.56,lead:.12,minimum:2.5}
 export function openGlobe(muted){
   ctx=new AudioContext()
   master=ctx.createGain()
   master.gain.value=muted?0:1
   master.connect(ctx.destination)
-  prelude=ctx.createGain()
-  prelude.gain.value=globeScore.level
-  prelude.connect(master)
-  // A blocked context can stay suspended indefinitely. Never gate Play on autoplay.
-  let at=ctx.currentTime+globeScore.lead,i=0
-  preludeTimer=setInterval(()=>{
-    if(ctx.state!=='running')return
-    at=Math.max(at,ctx.currentTime)
-    while(at<ctx.currentTime+1.4){
-      scoreBeat(prelude,at,i++)
-      at+=globeScore.interval
-    }
-  },100)
+  // Queue the first notes even on a suspended context. Its clock starts on Play.
+  score=soundtrack(master)
+  firstNote=score.first
+  audibleFrom=muted?null:firstNote
+  remaining=globeScore.minimum
+  const schedule=()=>score.schedule(ctx.currentTime)
+  schedule()
+  setInterval(schedule,100)
 }
 export function mute(on){
   if(!master)return
@@ -30,28 +26,27 @@ export function mute(on){
     level.setValueAtTime(value,now)
     level.linearRampToValueAtTime(on?0:1,now+.008)
   }else level.setValueAtTime(on?0:1,now)
-  if(!on&&prelude&&ctx.state==='suspended')ctx.resume()
+  if(prelude){
+    if(on&&audibleFrom!==null)remaining-=Math.max(0,now-audibleFrom)
+    audibleFrom=on?null:Math.max(firstNote,now)
+    if(!on&&ctx.state==='suspended')ctx.resume()
+  }
 }
-export async function prepare(tracks){
-  clearInterval(preludeTimer)
-  const intro=prelude
-  prelude=null
-  intro.gain.setTargetAtTime(0,ctx.currentTime,.018)
-  await ctx.resume()
-  await Promise.all(tracks.map(async id=>{
-    const response=await fetch(`audio/${id}.wav`)
-    if(!response.ok)throw Error(`Missing Heart audio: ${id}`)
-    clips.set(id,await ctx.decodeAudioData(await response.arrayBuffer()))
-  }))
-  intro.disconnect()
-  bus=ctx.createGain()
-  bus.connect(master)
-  music=ctx.createGain()
-  music.connect(bus)
-  bus.gain.value=.14
-  next=ctx.currentTime+.18
-  beat=0
-  setInterval(score,100)
+export async function prepare(tracks,onPlay){
+  try{
+    // Unlock audio and ask for motion in the same gesture. Keep the globe
+    // playing while the viewer answers, before starting any narration.
+    await Promise.all([ctx.resume(),onPlay(),...tracks.map(async id=>{
+      const response=await fetch(`audio/${id}.wav`)
+      if(!response.ok)throw Error(`Missing Heart audio: ${id}`)
+      clips.set(id,await ctx.decodeAudioData(await response.arrayBuffer()))
+    })])
+    while(audibleFrom!==null&&ctx.currentTime-audibleFrom<remaining){
+      await new Promise(resolve=>setTimeout(resolve,40))
+    }
+  }finally{
+    prelude=false
+  }
 }
 export function clock(){return ctx?ctx.currentTime-start:0}
 export function pause(on){return on?ctx.suspend():ctx.resume()}
@@ -67,26 +62,16 @@ function note(output,start,hz,duration,level,attack=.009,end=hz,wave='sine'){
   osc.start(start)
   osc.stop(start+duration)
 }
-function bells(output,t){
-  for(const hz of [2651,3262,3993,4731,5612,6211,7460]){
-    note(output,t+hz%17*.002,hz,.22,.012)
-    note(output,t+.086,hz-19,.12,.007)
-  }
-}
 export function play(item,continuous,checkpoint){
-  const premixed=item.offset!==undefined
-  const track=premixed?item.detour?'detour':'story':item.id
+  const track=item.offset===undefined?item.id:item.detour?'detour':'story'
   const buffer=clips.get(track)
-  // Within a run of the score, crossing a landing moves only the local clock.
+  // Carry the voice and foley through adjacent shots. Music never seeks.
   const carry=continuous&&track==='story'&&voice?.buffer===buffer
-  held=checkpoint?.id===item.id
   start=carry?mixEnd:ctx.currentTime
-  mixEnd=premixed?start+item.duration+(item.breath??0):0
-  cues=item.cues
-  finish=item.id==='holiday'?start+item.duration:Infinity
+  mixEnd=start+item.duration+(item.breath??0)
+  score.cue(item,start)
   if(carry)return
   voice?.stop()
-  effects?.disconnect()
   voice=ctx.createBufferSource()
   voice.buffer=buffer
   voice.connect(master)
@@ -94,32 +79,11 @@ export function play(item,continuous,checkpoint){
   if(track==='story'&&checkpoint?.offset!==undefined){
     voice.start(0,item.offset,checkpoint.offset+checkpoint.duration+(checkpoint.breath??0)-item.offset)
   }else voice.start(0,track==='story'?item.offset:0)
-  if(premixed){
-    bus.gain.cancelScheduledValues(start)
-    bus.gain.setTargetAtTime(0,start,.02)
-    return
-  }
-  effects=ctx.createGain()
-  effects.connect(bus)
-  scoreEnvelope(music,item,start)
-  stageSound(effects,item,start)
-  score()
 }
 export const flips=[1.08,5.33]
 export const costHold=3
 // Relative to the last syllable of "yours". The score pulses every .43 s.
 export const signTurn={start:.28,amount:.9,second:3.9,joke:4.6,greeting:4.6+4*.43}
-export function scoreEnvelope(music,item,start){
-  const level=music.gain
-  level.cancelScheduledValues(start)
-  level.setValueAtTime(1,start)
-  if(item.id!=='holiday')return
-  const t=start+item.cues.at(-2)[1]
-  level.setValueAtTime(1,t-.39)
-  level.linearRampToValueAtTime(0,t+.11)
-  level.setValueAtTime(0,t+signTurn.greeting-.15)
-  level.linearRampToValueAtTime(1,t+signTurn.greeting+.37)
-}
 export function stageSound(output,item,start){
   const ctx=output.context
   if(item.id==='season')for(const [i,t] of flips.entries()){
@@ -137,9 +101,7 @@ export function stageSound(output,item,start){
       note(output,start,f*.91,.66,.054,.092,f*1.05)
       note(output,start+.42,f,.82,.04,.085,f*.98)
     }
-    bells(output,start+.04)
   }
-  if(['globe','choices','lights','holiday'].includes(item.id))bells(output,start)
   if(item.id==='under'||item.id==='lights'){
     note(output,start+.55,141,.22,.28,.006,48,'triangle')
     note(output,start+.63,1234,.12,.079,.005,814)
@@ -187,35 +149,231 @@ export function stageSound(output,item,start){
     crowd.start(start+({tunnel:3.12,goal:1.55,stadium:5.39})[item.id])
   }
 }
-// Schedule ahead on the audio clock, even if a scene render is expensive.
-function score(){
-  const t=ctx.currentTime
-  if(mixEnd&&(!held||mixEnd>t))return
-  const talking=cues.some(([a,b])=>clock()>=a-.08 && clock()<b+.15)
-  bus.gain.setTargetAtTime(talking?.14:.47,t,talking?.035:.23)
-  if(next<t) next=t
-  while(next<t+1.4&&next<finish-3.62){
-    scoreBeat(music,next,beat)
-    next+=.43
-    beat++
+// Silver Cling, audition 01. Render the D6 shell once at the audition rate,
+// including its split resonances, clapper and short stereo room.
+function silverCling(ctx){
+  const rate=48000,samples=t=>Math.round(rate*t)
+  const dry=new Float32Array(samples(3.65))
+  let seed=7103
+  const random=()=>((seed=seed*16807%2147483647)/2147483647)
+  const strength=.92*Math.SQRT1_2,hardness=.86
+  for(const [ratio,level,decay] of [
+    [.501,.24,1.6],[1,.87,2.32],[1.0032,.33,1.98],[1.498,.18,1.4],
+    [2.011,.34,1.31],[2.664,.135,.78],[3.035,.081,.62],[4.19,.04,.3],[5.62,.016,.19]
+  ]){
+    const frequency=hz(86)*ratio*(1+(random()-.5)*.0008),phase=random()*2*Math.PI
+    const length=decay*(.95+.1*random()),attack=(.003+.002*random())/hardness
+    const gain=strength*level*(ratio>1.7?hardness:1)
+    const count=samples(length*1.22)
+    for(let i=0;i<count;i++){
+      const t=i/rate
+      const env=(1-Math.exp(-t/attack))*Math.exp(-6.91*t/length)
+      const angle=phase+2*Math.PI*frequency*(t+.000038*(1-Math.exp(-t/.019)))
+      dry[i]+=gain*env*Math.sin(angle)
+    }
   }
+  let fast=0,slow=0
+  for(let i=0;i<samples(.052);i++){
+    const t=i/rate,x=2*random()-1
+    fast+=.51*(x-fast)
+    slow+=.12*(x-slow)
+    dry[i]+=strength*hardness*(fast-slow)*.27*(1-Math.exp(-t/.001))*Math.exp(-t/.008)
+  }
+  const bell=ctx.createBuffer(2,dry.length,rate)
+  for(const channel of [0,1]){
+    const side=bell.getChannelData(channel)
+    side.set(dry)
+    for(const [ms,level] of [[19,.086],[31,.069],[47,.053],[68,.039],[89,.032],[111,.025],[136,.016]]){
+      const delay=samples((ms+random()*6)/1000)
+      let low=0
+      for(let i=0;i<dry.length-delay;i++){
+        low+=.31*(dry[i]-low)
+        side[i+delay]+=low*level
+      }
+    }
+    for(const ms of [53.5,61,79,90.5,103.1,119.2]){
+      const line=new Float32Array(samples((ms+random()*3)/1000))
+      let low=0
+      for(let i=0;i<dry.length;i++){
+        const j=i%line.length
+        low+=.25*(line[j]-low)
+        line[j]=dry[i]+.58*low
+        side[i]+=.036*low
+      }
+    }
+  }
+  return bell
 }
-export function scoreBeat(output,time,index){
-  const key=[
-    74,81,78,null,76,71,78,null,81,83,79,76,73,null,74,null,
-    78,null,81,86,83,78,null,76,79,83,86,null,81,null,76,73,
-    74,null,69,78,71,null,74,null,67,71,null,74,76,73,69,null,
-    81,78,74,null,83,null,78,74,79,78,76,null,73,76,81,null
-  ][index%64]
+
+// The globe, film and editorial renders share one conductor. A cut changes
+// the orchestration and dialogue envelope, never the position in the phrase.
+export function soundtrack(output,first){
+  const ctx=output.context,bus=ctx.createGain(),music=ctx.createGain()
+  const bell=silverCling(ctx)
+  first??=ctx.currentTime+globeScore.lead
+  music.connect(bus).connect(output)
+  bus.gain.value=globeScore.level
+  let chapter=0,next=first,beat=0,finish=Infinity,effects
+  let pending,lastStrike=first
+  function strike(time,key,level){
+    const source=ctx.createBufferSource(),gain=ctx.createGain()
+    source.buffer=bell
+    source.playbackRate.value=hz(key)/hz(86)
+    gain.gain.value=level
+    source.connect(gain).connect(music)
+    source.start(time)
+    return source
+  }
+  function schedule(at){
+    const interval=chapter?pulseSeconds:globeScore.interval
+    // Keep enough music queued for a slow WebGL scene build. On the globe
+    // use a shorter lead so the tempo can pick up soon after Play.
+    const until=at+(chapter?5:1.4)
+    // After a throttled tab, skip missed pulses rather than playing a burst.
+    if(next<ctx.currentTime){
+      const missed=Math.ceil((ctx.currentTime-next)/interval)
+      next+=missed*interval
+      beat+=missed
+    }
+    while(next<Math.min(until,finish)){
+      if(!beat&&!chapter)strike(next,86,.105)
+      scoreBeat(music,next,beat++,chapter)
+      next+=interval
+    }
+  }
+  function reply(item,start,now){
+    // The accompaniment may already be five seconds ahead. Read its grid
+    // backwards as well as forwards, and cancel only an unplayed answer.
+    if(pending){
+      if(pending.time>now)pending.source.stop(now)
+      else lastStrike=pending.time
+      pending=null
+    }
+    const level=answers[item.id]
+    if(!level||!item.cues.length)return
+    const reveal=item.id==='parcel'
+    const after=reveal?item.cues[4][1]:item.cues.at(-1)[1]
+    const before=reveal?item.cues[5][0]:item.duration+(item.breath??0)
+    const earliest=Math.max(now+.05,start+after+.32,lastStrike+18)
+    const latest=start+before-.78
+    const choice=bellOpening(beat,next,earliest,latest)
+    if(choice)pending={time:choice.time,source:strike(choice.time,choice.key,level)}
+  }
+  function cue(item,start,from=0){
+    chapter=item.chapter
+    const now=Math.max(ctx.currentTime,start+from)
+    const level=music.gain,duck=bus.gain
+    duck.cancelScheduledValues(now)
+    duck.setTargetAtTime(.46,now,.22)
+    for(const [i,[a,b]] of item.cues.entries()){
+      if(start+b<now)continue
+      duck.setTargetAtTime(.155,Math.max(now,start+a-.115),.036)
+      if(!item.cues[i+1]||item.cues[i+1][0]-b>.42)duck.setTargetAtTime(.46,start+b+.04,.24)
+    }
+    effects?.gain.setValueAtTime(0,now)
+    if(item.offset===undefined&&!from){
+      effects=ctx.createGain()
+      effects.connect(bus)
+      stageSound(effects,item,start)
+    }
+    finish=Infinity
+    level.cancelScheduledValues(now)
+    level.setTargetAtTime(item.id==='cocoa'?.28:1,now,.21)
+    if(item.id==='parcel'){
+      level.setTargetAtTime(.12,Math.max(now,start+item.cues[3][1]),.12)
+      level.setTargetAtTime(1,Math.max(now,start+item.cues[4][1]),.19)
+    }
+    if(item.id==='holiday'){
+      const turn=start+item.cues.at(-2)[1]
+      finish=start+item.duration-3.62
+      level.setTargetAtTime(0,turn-.39,.07)
+      level.setValueAtTime(0,turn+.11)
+      level.setTargetAtTime(1,turn+signTurn.greeting-.15,.12)
+      // Leave the closing D-major chime alone, even after a long wait.
+      level.setTargetAtTime(0,finish,.06)
+      level.setValueAtTime(0,finish+.32)
+    }
+    reply(item,start,now)
+    schedule(now)
+  }
+  return {schedule,cue,first}
+}
+
+const answers={parcel:.14,dispatch:.14,effort:.12,blind:.105,sequence:.11,lights:.155}
+const pulseSeconds=.43
+function bellOpening(beat,next,earliest,latest){
+  let best
+  for(let i=Math.ceil((earliest-next)/pulseSeconds);next+i*pulseSeconds<=latest;i++){
+    const index=beat+i,bar=Math.floor(index/4),pulse=index%4
+    const [name]=phrases[bar%phrases.length]
+    const [following]=phrases[(bar+1)%phrases.length]
+    // Prefer high D on a downbeat or in a melodic rest. For a late entrance,
+    // carry a common tone into the next chord instead of cutting the decay.
+    for(const key of [86,81,83,78,79]){
+      const fits=chord=>chords[chord].some(n=>(key-n)%12===0)
+      if(!fits(name)||pulse>=2&&!fits(following))continue
+      const melody=melodyKey(bar,pulse)
+      if(melody&&Math.abs(melody-key)<=2)continue
+      const rank=(key===86?4:0)+(!pulse?3:0)+(!melody?2:0)+(fits(following)?1:0)
+      if(!best||rank>best.rank)best={rank,key,time:next+i*pulseSeconds}
+    }
+  }
+  return best
+}
+
+// Four eight-bar phrases in D. The second traversal answers the first
+// with a lower countermelody; the bass and upper voices move independently.
+const chords={
+  D:[50,57,62,66],Bm:[47,54,62,66],G:[43,55,59,62],A:[45,52,61,64],
+  Em:[40,55,59,64],Fsm:[42,54,57,61],D9:[50,57,64,66],A7:[45,55,61,64]
+}
+const phrases=[
+  ['D',74,81,78,0],['Bm',76,71,78,0],['G',79,83,81,79],['A',76,0,73,0],
+  ['D',78,0,81,86],['G',83,79,0,78],['Em',76,79,83,0],['A7',81,0,76,73],
+  ['Bm',74,0,71,78],['Fsm',73,0,69,0],['G',71,74,79,0],['D',78,76,74,0],
+  ['Em',71,0,76,79],['Bm',78,74,0,71],['G',67,71,74,76],['A',73,0,69,0],
+  ['G',79,0,83,86],['D',81,78,74,0],['Em',76,0,79,83],['Bm',78,0,74,0],
+  ['G',71,74,79,83],['D9',81,0,78,76],['Em',79,78,76,0],['A7',73,76,81,0],
+  ['D',86,0,81,78],['A',76,73,0,69],['Bm',71,78,74,0],['Fsm',73,0,69,0],
+  ['G',67,71,74,0],['Em',76,0,79,78],['A7',76,73,69,0],['D',74,0,0,0]
+]
+const hz=key=>440*2**((key-69)/12)
+function melodyKey(bar,pulse){
+  const [name,...melody]=phrases[bar%phrases.length]
+  if(bar%64<32)return melody[pulse]
+  const chord=chords[name]
+  const reply=[
+    [chord[2]+12,0,melody[0]-12,chord[3]],
+    [chord[3]+12,melody[0],0,chord[2]+12],
+    [melody[0]-12,chord[2]+12,chord[3]+12,0],
+    [chord[2]+12,0,chord[1]+12,0]
+  ]
+  return reply[bar%4][pulse]
+}
+function scoreBeat(output,time,index,chapter){
+  const bar=Math.floor(index/4),pulse=index%4
+  const chord=chords[phrases[bar%phrases.length][0]],answer=bar%64>=32
+  const desk=chapter===3||chapter===4,match=chapter===5||chapter===6
+  const home=chapter===8
+  const swell=.87+.13*Math.sin(Math.PI*(bar%8)/7)
+  const key=melodyKey(bar,pulse)
   if(key){
-    const f=440*2**((key-69)/12)
-    note(output,time,f,1.9,.12)
-    note(output,time,f*2.008,.73,.033)
-    note(output,time,f*4.13,.22,.014)
+    const f=hz(key),level=swell*(pulse===0?.13:.106)
+    note(output,time,f,home?2.7:1.95,level)
+    note(output,time,f*2.008,.73,level*.27)
+    note(output,time,f*4.13,.22,level*.11)
+    if(home||answer&&pulse===0)note(output,time+.035,f/2,2.8,.054,.12)
   }
-  if(index%4===0){
-    const bass=[146.83,123.47,98,110][index/4%4]
-    for(const r of [1,1.5,2]) note(output,time,bass*r,3.8,.064,.4)
+  if(!pulse){
+    for(const pitch of chord)note(output,time,hz(pitch),chapter?4.1:4.8,.052*swell,.31)
   }
-  if(index%2)bells(output,time+.19)
+  if(pulse%2){
+    const pitch=chord[pulse===1?1:2]+12
+    note(output,time,hz(pitch),desk?1.12:3.1,.044,desk?.018:.18)
+  }
+  if(desk||match&&pulse%2===0){
+    const pick=chord[(pulse+bar)%3+1]
+    note(output,time+.215,hz(pick),.75,.039,.014)
+  }
+  if(match&&pulse===2)note(output,time,hz(chord[0]+7),1.66,.067,.055)
 }

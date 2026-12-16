@@ -1,6 +1,6 @@
-// The production score runs once, uninterrupted, against the new reading.
-export async function score({cues,count,frames,rate,sound}){
-  const {stageSound,scoreBeat}=await import(sound)
+// Only sounds tied to the picture belong in the voice master.
+export async function foley({cues,count,frames,rate,sound}){
+  const {stageSound}=await import(sound)
   const byId=Object.fromEntries(cues.map(c=>[c.id,c]))
   const at=id=>byId[id].a
   const end=id=>byId[id].b
@@ -11,22 +11,12 @@ export async function score({cues,count,frames,rate,sound}){
     bus.connect(output)
     return bus
   }
-  const music=channel(ctx.destination,.5),fx=channel(ctx.destination,.67)
-  for(const [bus,speech,open] of [[music,.155,.5],[fx,.24,.67]]){
-    for(const [i,{a,b}] of cues.entries()){
-      bus.gain.setTargetAtTime(speech,a-.115,.036)
-      // A short breath can end after the next duck has already begun.
-      if(!cues[i+1]||cues[i+1].a-b>.25)bus.gain.setTargetAtTime(open,b+.015,.18)
-    }
-  }
-  const box=channel(music,1)
-  for(let n=0;n*.43<end('each');n++)scoreBeat(box,.1+n*.43,n)
-  for(const [t,volume] of [[end('check'),.12],[end('one'),1],[at('release'),.52],[at('fusion'),1],[at('back'),.68],[end('each'),0]]){
-    box.gain.setTargetAtTime(volume,t,.19)
+  const fx=channel(ctx.destination,.67)
+  for(const [i,{a,b}] of cues.entries()){
+    fx.gain.setTargetAtTime(.24,a-.115,.036)
+    if(!cues[i+1]||cues[i+1].a-b>.25)fx.gain.setTargetAtTime(.67,b+.015,.18)
   }
   function soundCue(id,t,duration=0){stageSound(fx,{id,duration},t)}
-  soundCue('globe',.08)
-  soundCue('globe',end('one')-.26)
   soundCue('dispatch',end('send')+.06)
   soundCue('under',at('under')-.66)
   for(const [id,next] of [['single','cascade'],['cascade','critique'],['critique','back']])

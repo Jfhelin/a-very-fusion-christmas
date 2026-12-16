@@ -19,32 +19,23 @@ export async function pickup(model,voiceName,bed,[title,phrases,,start=3.2,speed
   return track
 }
 
-// Preserve the cocoa and train stem. Continue the audition's music and cheer
-// beyond the first sentence when rendering the full Boxing Day landing.
-export async function tunnelBed(page,sound,score,stadium){
+// Preserve the cocoa, train and cheer across the stadium reveal.
+export async function tunnelBed(page,sound,effects,stadium){
   const seconds=stadium?reveal+stadium.duration:12
   const bridge=await page.evaluate(async({rate,seconds,reveal,sound,stadium})=>{
-    const {scoreBeat,stageSound}=await import(sound)
+    const {stageSound}=await import(sound)
     const ctx=new OfflineAudioContext(1,Math.round(rate*seconds),rate)
-    const music=ctx.createGain(),stands=ctx.createGain()
-    music.connect(ctx.destination)
+    const stands=ctx.createGain()
     stands.connect(ctx.destination)
-    music.gain.value=.26
-    music.gain.setTargetAtTime(.105,2.87,.11)
-    music.gain.setTargetAtTime(.38,5.82,.36)
-    music.gain.setTargetAtTime(.14,reveal+.16,.06)
-    for(let i=0;.19+i*.43<seconds-.65;i++)scoreBeat(music,.19+i*.43,i+12)
     stands.gain.value=.15
     stands.gain.linearRampToValueAtTime(.26,5.7)
     stands.gain.linearRampToValueAtTime(.72,reveal-.05)
     stands.gain.setTargetAtTime(.15,reveal+.13,.06)
     if(stadium){
       const [[,end],[goal,finish]]=stadium.cues
-      for(const bus of [music,stands]){
-        bus.gain.setTargetAtTime(.47,reveal+end+.2,.23)
-        bus.gain.setTargetAtTime(.14,reveal+goal-.12,.035)
-        bus.gain.setTargetAtTime(.47,reveal+finish+.15,.23)
-      }
+      stands.gain.setTargetAtTime(.47,reveal+end+.2,.23)
+      stands.gain.setTargetAtTime(.14,reveal+goal-.12,.035)
+      stands.gain.setTargetAtTime(.47,reveal+finish+.15,.23)
     }
     for(const t of [.52,3.53])stageSound(stands,{id:'tunnel'},t)
     stageSound(stands,{id:'stadium'},reveal)
@@ -53,7 +44,7 @@ export async function tunnelBed(page,sound,score,stadium){
   const wav=execFileSync(ffmpeg.path,['-v','error','-i','output/stadium.wav','-f','f32le','-'])
   const speech=new Float32Array(wav.buffer,wav.byteOffset,wav.byteLength/4)
   const bed=new Float32Array(bridge.length)
-  bed.set(score.subarray(-rate*reveal))
+  bed.set(effects.subarray(-rate*reveal))
   const end=stadium?seconds:11.48
   for(let i=0;i<bed.length;i++){
     const t=i/rate

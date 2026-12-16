@@ -8,23 +8,38 @@
   <canvas id="stage" aria-label="Interactive Christmas miniature. Drag to orbit, pinch or scroll to zoom."></canvas>
   <div id="shade"></div>
   <div id="labels"></div>
-  <header><small id="chapter">North Pole Railway</small><h1 hidden>A Very Fusion Christmas</h1></header>
+  <header><small id="chapter">The Fusion Express</small><h1>A Very Fusion Christmas</h1></header>
   <nav>
     <button id="tilt" hidden aria-label="Tilt camera" aria-pressed="false">Tilt</button>
     <button id="mute" aria-label="Mute and show captions" aria-keyshortcuts="M" aria-pressed="false" title="Mute and show captions (M)">
-      <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
-        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.7 5.5a9 9 0 0 1 0 13"/>
-        <path class="cross" d="m16 9 6 6m0-6-6 6"/>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <defs>
+          <path id="speaker" d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>
+          <path id="waves" d="M16 8.5a5 5 0 0 1 0 7M18.7 5.5a9 9 0 0 1 0 13"/>
+          <path id="cross" d="m16 9 6 6m0-6-6 6"/>
+        </defs>
+        <use href="#speaker"/>
+        <use class="waves" href="#waves"/>
+        <use class="cross" href="#cross"/>
       </svg>
     </button>
-    <button id="help" aria-label="Show player controls">?</button>
+    <button id="help" aria-label="Show player controls" aria-haspopup="dialog" aria-controls="controls" aria-keyshortcuts="?">?</button>
   </nav>
   <div id="camera-status" role="status"></div>
   <div id="start">
-    <button id="play" class="primary" disabled>▶ Play the story</button>
-    <p>Sit back and enjoy, or interact at any time.</p>
-    <small id="loading">PREPARING THE MINIATURE</small>
+    <p>Santa’s got one last parcel. <span>GitHub Copilot Fusion has a train to catch.</span></p>
+    <div id="play-choices">
+      <button id="play-muted" aria-describedby="loading tilt-hint" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/><use href="#cross"/></svg>
+        Play muted
+      </button>
+      <button id="play" class="primary" aria-describedby="loading tilt-hint" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/><use href="#waves"/></svg>
+        Play with sound
+      </button>
+    </div>
+    <small id="loading" role="status">PREPARING THE MINIATURE</small>
+    <span id="tilt-hint" hidden></span>
   </div>
   <aside id="info" hidden><small id="kicker"></small><h2 id="title"></h2><p id="note"></p></aside>
   <section id="demos" hidden></section>
@@ -47,15 +62,28 @@
     </div>
   </footer>
   <div id="progress"></div>
-  <dialog><button id="close">Done</button><h2>Inside the globe</h2>
-    <div id="chapters"></div>
-    <p>The story plays automatically with four stops. Choose a model or select Next for the fast train. At the desk, try a task or effort, then select Next. Vote A or B in the blind trial. At the leaderboards, explore the details or select Next.</p>
-    <p>Drag to orbit, pinch or scroll to zoom. Move the mouse or tap Tilt on supported phones. Hold comfortably to start. Motion stays on this device.</p>
-    <p>Use the speaker or press M to mute and show captions. Unmute to hear the story and hide captions.</p>
-    <p>Space / Enter / → advance · ← back · Home / End first or last · R replay · P pause</p>
-    <p>V / N presenter notes · F fullscreen · B blackout · ? controls · Esc dismiss or reset view</p>
-    <p>1–5 select an action. Compare tasks at the same effort. Drag or arrow through the replay.</p>
-    <p>On the official site, GoatCounter counts opens, starts, the first two chapter completions and full plays without cookies. Your choices and votes stay on this device.</p>
+  <dialog id="controls" aria-labelledby="controls-title">
+    <div class="menu-heading">
+      <h2 id="controls-title">Inside the globe</h2>
+      <button id="close" autofocus>Close <kbd>Esc</kbd></button>
+    </div>
+    <section id="scene-options" hidden>
+      <h3>This scene</h3>
+      <div id="scene-commands"></div>
+    </section>
+    <div class="menu-columns">
+      <section>
+        <h3>Player</h3>
+        <div id="commands"></div>
+      </section>
+      <section>
+        <h3>Chapters</h3>
+        <div id="chapters"></div>
+        <p id="menu-guide"></p>
+        <p>Drag to orbit. Pinch or scroll to zoom. Tilt your phone left, right, up or down. Tap Tilt to switch it off or on. Motion stays on this device.</p>
+      </section>
+    </div>
+    <p class="privacy">On the official site, GoatCounter counts opens, starts, the first two chapter completions and full plays without cookies. Choices and votes stay on this device.</p>
   </dialog>
   <dialog id="results" aria-labelledby="result-title">
     <div class="snapshot"><h2 id="result-title">Behind the scores</h2><small>14 Dec 2026 · Snapshot</small><button id="dismiss">Done</button></div>
@@ -99,7 +127,7 @@
     </section>
     <p>Source links require internet.</p>
   </dialog>
-  <div id="black" hidden></div>
+  <dialog id="black" aria-label="Black screen"><button aria-label="Return to the story"></button></dialog>
 </main>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="src/audience.js"></script>

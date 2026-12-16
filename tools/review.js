@@ -25,7 +25,9 @@ const decision=process.argv.includes('--decision')
 const captions=process.argv.includes('--captions')
 const season=process.argv.includes('--season')
 const highlights=process.argv.includes('--highlights')
-const clip=soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
+const silver=process.argv.includes('--silver')
+const music=process.argv.includes('--music')
+const clip=silver||music||soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
 const tour=book.filter(b=>!['pass','goal'].includes(b.id))
 const url=process.env.PREVIEW_URL??'http://127.0.0.1:8250/a-very-fusion-christmas/'
 const soundCheck=process.argv.includes('--sound-check')
@@ -77,7 +79,11 @@ const league=[whole('season'),['benchmark',0,durationOf('benchmark')+1.5]]
 const traceStart=times.sequence.cues[3][0]-.26
 const trialHold=6
 const tail=(id,start)=>[id,start,durationOf(id)-start]
-const excerpts=captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
+const one=times.parcel.marks.one-.52
+const excerpts=silver?[whole('globe'),['parcel',one,times.parcel.marks.presents-.14-one],whole('dispatch'),whole('lights')]:
+  music?[tail('effort',times.effort.marks.steps-.1),['exploreDesk',0,5],whole('single'),
+  throughStadium('cocoa'),['blind',0,times.blind.cues[0][1]+.18],tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28]]:
+  captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
   later?[tail('task',times.task.marks.advanced-.25),whole('dispatch'),tail('gauges',times.gauges.marks.test-.13),['effort',0,times.effort.marks.route-.16],
     tail('cascade',times.cascade.marks.accept-.31),tail('critique',times.critique.marks.feedback-.09),
     tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28],
@@ -93,8 +99,8 @@ const excerpts=captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('glob
   [throughStadium('story')]
 Object.assign(shots,{season:[.79,1.33,2.55,3.8,4.4,5.61,7.1,8.4],benchmark:[.84,3.1,5.8,7.22,8.25],
   lights:[0,1.5,2.3,3,3.9,4.5,5.4,6.2,7.5,9,10.4,12.6],holiday:[.1,4,7,10,12.3,...[-2.2,-1.5,-1,-.3,.6,1.3,1.6,2,2.8,3.6,4.4,4.95,5.4,6.9,7.6].map(delta=>turn+delta),times.holiday.duration-.1]})
-async function controlledClock(page){
-  await page.addInitScript(()=>{
+async function controlledClock(page,permission='granted'){
+  await page.addInitScript(permission=>{
     if(window.top!==window)return
     const start=AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start=function(when,offset,duration){
@@ -103,16 +109,29 @@ async function controlledClock(page){
     }
     let time=0,wall=0,stopped=false,frames=[]
     window.prompts=0
-    if(navigator.maxTouchPoints){
+    if(permission==='free')window.DeviceOrientationEvent=class extends Event{}
+    else if(navigator.maxTouchPoints){
       window.DeviceOrientationEvent=class extends Event{
-        static async requestPermission(){prompts++;return window.permission}
+        static async requestPermission(){
+          prompts++
+          if(permission==='error')throw Error('Permission unavailable')
+          return permission
+        }
       }
+      if(permission==='granted')addEventListener('story-start',()=>{
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{beta:50,gamma:0}))
+      })
     }
     window.AudioContext=class extends AudioContext{
       constructor(){super();window.context=this}
       get currentTime(){return time}
       suspend(){stopped=true;return super.suspend()}
-      resume(){stopped=false;return super.resume()}
+      resume(){
+        // Skip the prelude only in frame-stepped reviews. Sound checks use real time.
+        if(!time)time=3
+        stopped=false
+        return super.resume()
+      }
     }
     window.requestAnimationFrame=fn=>frames.push(fn)
     window.advance=(dt,wallStep=dt)=>{
@@ -122,7 +141,7 @@ async function controlledClock(page){
       frames=[]
       tasks.forEach(fn=>fn(wall*1000))
     }
-  })
+  },permission)
 }
 async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,height:540}){
   const page=await browser.newPage({viewport,hasTouch:mobile,isMobile:mobile})
@@ -131,11 +150,18 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
   await page.goto(url)
   await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
   assert.equal(await page.getAttribute('#mute','aria-pressed'),'false')
-  assert.deepEqual(await page.locator('#start button').allTextContents(),['▶ Play the story'])
-  const start=await page.locator('#start button').boundingBox()
-  assert(Math.abs(start.x+start.width/2-viewport.width/2)<1)
+  const buttons=page.locator('#start button')
+  assert.deepEqual(await buttons.allInnerTexts(),['Play muted','Play with sound'])
+  assert(await buttons.evaluateAll(([left,right])=>{
+    const a=left.getBoundingClientRect(),b=right.getBoundingClientRect()
+    return a.top===b.top&&a.right<b.left&&Math.abs(a.left+b.right-innerWidth)<1&&
+      [left,right].every(el=>!el.disabled&&el.offsetHeight>=44&&el.scrollWidth<=el.clientWidth)
+  }))
+  assert(await page.isVisible('header h1'))
+  assert(await page.locator('#start p').evaluate(p=>p.getBoundingClientRect().bottom<document.getElementById('play').getBoundingClientRect().top))
   const launch=await page.screenshot({quality:94,type:'jpeg'})
   const press=async selector=>{
+    if(selector.startsWith('#chapters'))await page.locator(selector).evaluate(b=>b.scrollIntoView({block:'nearest'}))
     const b=await page.locator(selector).boundingBox()
     assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,selector)
     await (mobile?page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2):page.mouse.click(b.x+b.width/2,b.y+b.height/2))
@@ -147,13 +173,149 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
     await page.mouse.move(628,464)
     quietLaunch=await page.screenshot({quality:94,type:'jpeg'})
   }
-  if(mobile||controls||soundDemo)await press('#play')
+  if(soundDemo)await press('#play-muted')
+  else if(mobile||controls)await press('#play')
   else await page.keyboard.press('Space')
   await page.waitForFunction(()=>!document.querySelector('footer').hidden||document.querySelector('#loading').textContent.includes('failed'),null,{polling:100})
   assert.equal(await page.isVisible('footer'),true,await page.textContent('#loading'))
   await step(0)
+  assert(!await page.isVisible('header h1'))
+  assert(!await page.isVisible('#start'))
   assert.deepEqual(await page.locator('#transport button').evaluateAll(nodes=>nodes.map(b=>b.id)),['prev','replay','pause','next'])
   return {page,press,step,errors,launch,quietLaunch}
+}
+async function preplayMenuReview(){
+  const page=await browser.newPage()
+  const errors=monitor(page)
+  const timings=Promise.withResolvers()
+  await page.route('**/audio/times.json',route=>timings.resolve(route))
+  await page.goto(url,{waitUntil:'commit'})
+  const request=await timings.promise
+  await page.keyboard.press('?')
+  const play=page.getByRole('button',{name:'Play story',exact:true})
+  assert(await play.isDisabled())
+  assert.equal(await play.getAttribute('aria-keyshortcuts'),'ArrowRight')
+  assert.equal(await play.locator('kbd').textContent(),'→')
+  await request.continue()
+  await page.waitForSelector('#play:enabled',{state:'attached'})
+  assert(await play.isEnabled())
+  assert(await page.getByRole('button',{name:'Presenter notes'}).isEnabled())
+  for(const key of ['Space','Enter']){
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'close')
+    await page.keyboard.press(key)
+    assert(!await page.isVisible('#controls'))
+    assert(await page.isVisible('#play'))
+    await page.keyboard.press('?')
+  }
+  await page.keyboard.press('m')
+  await page.keyboard.press('?')
+  await page.keyboard.press('ArrowRight')
+  await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
+  assert.equal(await page.getAttribute('#mute','aria-pressed'),'true')
+  assert(!await page.isVisible('#controls'))
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function menuReview(mobile,viewport){
+  const {page,press,step,errors}=await setup(mobile,viewport)
+  const key=k=>page.keyboard.press(k)
+  const open=()=>press('#help')
+  const choose=async label=>{
+    await press(`#controls button:text-is("${label}")`)
+    assert(!await page.isVisible('#controls'))
+  }
+  const shot=()=>page.getAttribute('body','data-shot')
+  const paused=async()=>assert.equal(await page.getAttribute('#pause','aria-label'),'Play')
+  const playing=async()=>assert.equal(await page.getAttribute('#pause','aria-label'),'Pause')
+  await key('PageDown')
+  await step(5)
+  await open()
+  await paused()
+  await step(100)
+  assert.equal(await shot(),'parcel')
+  assert(await page.locator('#controls').evaluate(el=>el.scrollWidth<=el.clientWidth&&
+    [...el.querySelectorAll('button')].every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth)&&
+    [...el.querySelectorAll('#commands button')].every(b=>b.querySelectorAll('kbd').length===1)))
+  await page.screenshot({path:`output/menu-${viewport.width}.jpg`,quality:90})
+  const box=await page.locator('#controls').boundingBox()
+  const x=box.x/2,y=box.y+90
+  await (mobile?page.touchscreen.tap(x,y):page.mouse.click(x,y))
+  assert(!await page.isVisible('#controls'))
+  await playing()
+  await open()
+  await choose('Pause')
+  await paused()
+  await page.locator('#pause').focus()
+  await key('?')
+  await key('Escape')
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'pause')
+  await paused()
+  await open()
+  await choose('Mute + CC')
+  assert.equal(await page.getAttribute('#mute','aria-pressed'),'true')
+  await paused()
+  await open()
+  await choose('Black')
+  await key('ArrowRight')
+  await step(100)
+  assert.equal(await shot(),'parcel')
+  await press('#black button')
+  assert(!await page.isVisible('#black'))
+  await paused()
+  await open()
+  await choose('Resume')
+  await playing()
+  await key('b')
+  assert(await page.isVisible('#black'))
+  assert.deepEqual(await page.locator('#black button').boundingBox(),{x:0,y:0,...viewport})
+  await key('b')
+  await playing()
+  await key('b')
+  await key('Escape')
+  await playing()
+  assert.equal(await shot(),'parcel')
+  if(mobile)await page.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}))
+  await open()
+  await choose('Full screen')
+  if(mobile)assert.match(await page.textContent('#camera-status'),/unavailable/)
+  else{
+    await page.waitForFunction(()=>!!document.fullscreenElement,null,{polling:50})
+    await key('f')
+    await page.waitForFunction(()=>!document.fullscreenElement,null,{polling:50})
+  }
+  await playing()
+  if(!mobile){
+    await open()
+    const popup=page.waitForEvent('popup')
+    await choose('Presenter notes')
+    const notes=await popup
+    await open()
+    assert(await notes.locator('body').evaluate(b=>b.inert))
+    await key('Escape')
+    assert(!await notes.locator('body').evaluate(b=>b.inert))
+    await notes.close()
+  }
+  await key('Backspace')
+  assert.equal(await shot(),'globe')
+  await open()
+  await choose('Next')
+  assert.equal(await shot(),'parcel')
+  await key('ArrowDown')
+  await open()
+  assert(await page.isDisabled('#commands button:has-text("Last")'))
+  await choose('Advanced model')
+  assert.equal(await shot(),'dispatch')
+  await open()
+  await press('#chapters button:nth-child(6)')
+  await open()
+  assert(await page.isDisabled('#commands button:has-text("Next")'))
+  assert(await page.isDisabled('#commands button:has-text("Last")'))
+  await key('End')
+  assert.equal(await shot(),'blind')
+  await choose('Vote B')
+  assert.equal(await shot(),'names')
+  assert.deepEqual(errors,[])
+  await page.close()
 }
 async function transportReview(mobile,viewport){
   const {page,press,step,errors,launch}=await setup(mobile,viewport)
@@ -164,8 +326,7 @@ async function transportReview(mobile,viewport){
   const waiting=()=>page.locator('#next').evaluate(e=>e.classList.contains('waiting'))
   if(mobile){
     await page.touchscreen.tap(165,244)
-    await page.evaluate(()=>window.permission='granted')
-    await press('#tilt')
+    assert.equal(await page.getAttribute('#tilt','aria-pressed'),'true')
     await page.evaluate(()=>{
       for(const gamma of [0,14])dispatchEvent(Object.assign(new DeviceOrientationEvent('deviceorientation'),{beta:50,gamma}))
     })
@@ -225,6 +386,86 @@ async function transportReview(mobile,viewport){
   assert.deepEqual(errors,[])
   await page.close()
 }
+async function tiltReview(){
+  const viewport={width:390,height:844}
+  for(const mode of ['off','reduce','denied','error','free']){
+    const page=await browser.newPage({viewport,hasTouch:true,isMobile:true})
+    const errors=monitor(page)
+    await controlledClock(page,mode)
+    if(mode==='reduce')await page.emulateMedia({reducedMotion:'reduce'})
+    await page.goto(url)
+    await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
+    const on=()=>page.getAttribute('#tilt','aria-pressed')
+    const prompts=()=>page.evaluate(()=>window.prompts)
+    assert.equal(await prompts(),0)
+    assert.equal(await on(),String(mode!=='reduce'))
+    if(mode==='off'){
+      assert.match(await page.textContent('#tilt-hint'),/motion access/)
+      await page.tap('#tilt')
+      assert.equal(await on(),'false')
+    }
+    if(mode==='free')await page.evaluate(()=>{
+      dispatchEvent(Object.assign(new Event('deviceorientation'),{beta:65,gamma:0}))
+    })
+    await page.tap('#play')
+    await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
+    const expected=Number(mode==='denied'||mode==='error')
+    assert.equal(await prompts(),expected)
+    assert.equal(await on(),String(mode==='free'))
+    if(expected)assert.match(await page.textContent('#camera-status'),/not allowed|unavailable/)
+    await page.keyboard.press('r')
+    await page.keyboard.press('Home')
+    assert.equal(await prompts(),expected)
+    if(mode==='free')await tiltFrames(page)
+    assert.deepEqual(errors,[])
+    console.log('Tilt',mode,'prompts:',await prompts())
+    await page.close()
+  }
+}
+async function tiltFrames(page){
+  // Observe the orbit used by the real WebGL camera, not the sensor targets.
+  await page.evaluate(async()=>{
+    const {PerspectiveCamera,Spherical}=await import('three')
+    const lookAt=PerspectiveCamera.prototype.lookAt
+    PerspectiveCamera.prototype.lookAt=function(target){
+      const {theta,phi}=new Spherical().setFromVector3(this.position.clone().sub(target))
+      window.orbit=[theta,phi]
+      return lookAt.apply(this,arguments)
+    }
+    advance(0)
+  })
+  await page.tap('#next')
+  await page.evaluate(()=>advance(2.6))
+  for(const angle of [0,90,270]){
+    if(angle===90){
+      await page.setViewportSize({width:844,height:390})
+      await page.waitForFunction(()=>document.querySelector('#stage').clientWidth===844,null,{polling:25})
+    }
+    const frame=async(name,alpha,beta,gamma)=>{
+      const orbit=await page.evaluate(({angle,alpha,beta,gamma})=>{
+        Object.defineProperty(screen.orientation,'angle',{configurable:true,value:angle})
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{alpha,beta,gamma}))
+        advance(0,2)
+        return window.orbit
+      },{angle,alpha,beta,gamma})
+      await page.screenshot({path:`output/tilt-${angle}-${name}.jpg`,quality:94})
+      return orbit
+    }
+    // Nearly upright. In landscape the heading controls horizontal motion,
+    // and the vertical tilt crosses the +/-90 degree gamma boundary.
+    const sign=angle===90?-1:1
+    const pose=(name,x,y)=>angle===0?frame(name,0,88+y,x):
+      y>1?frame(name,180+x,-180,sign*(y-91)):frame(name,(360+x)%360,0,sign*(89+y))
+    const [theta,phi]=await pose('centre',0,0)
+    for(const [name,x,y] of [['right',12,0],['up',0,12],['diagonal',12,12],['reverse',-12,-12]]){
+      const [a,b]=await pose(name,x,y)
+      for(const [offset,input] of [[a-theta,x],[phi-b,y]]){
+        const delta=offset*Math.sign(input)
+        assert(input?delta>.10&&delta<.17:Math.abs(offset)<.005,`${angle} ${name}: ${offset} for ${input}`)
+      }
+    }
+  }
+}
 async function cameraReview(page,press,advance,mobile){
   const dir=mobile?'portrait':'desktop'
   const centre=async()=>(await page.locator('#labels .gold span').boundingBox()).x
@@ -270,12 +511,8 @@ async function cameraReview(page,press,advance,mobile){
   }
   const on=()=>page.getAttribute('#tilt','aria-pressed')
   const before=await page.evaluate(()=>prompts)
-  await page.evaluate(()=>window.permission='denied')
   await press('#tilt')
-  assert.equal(await on(),'false')
-  assert.match(await page.textContent('#camera-status'),/not allowed/)
-  await page.evaluate(()=>window.permission='granted')
-  await press('#tilt')
+  assert.equal(await on(),'true')
   await tilt(63,-12)
   await tilt(63.6,-11.7)
   assert.equal(await position(),home)
@@ -306,7 +543,7 @@ async function cameraReview(page,press,advance,mobile){
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.waitForSelector('#tilt[aria-pressed=false]',{state:'attached'})
   await press('#tilt')
-  assert.equal(await page.evaluate(()=>prompts),before+2)
+  assert.equal(await page.evaluate(()=>prompts),before)
   await page.emulateMedia({reducedMotion:'no-preference'})
   await press('#tilt')
   await tilt(null,null)
@@ -325,9 +562,8 @@ async function openingReview(page,press,step,mobile){
   await capture('default')
   if(mobile){
     await page.touchscreen.tap(180,409)
-    assert.equal(await page.evaluate(()=>prompts),0)
-    await page.evaluate(()=>window.permission='granted')
-    await press('#tilt')
+    assert.equal(await page.evaluate(()=>prompts),1)
+    assert.equal(await page.getAttribute('#tilt','aria-pressed'),'true')
     await page.evaluate(()=>{
       for(const gamma of [0,14])dispatchEvent(Object.assign(new DeviceOrientationEvent('deviceorientation'),{beta:50,gamma}))
     })
@@ -1007,19 +1243,118 @@ async function review(mobile){
   console.log(dir,'passed')
   await page.close()
 }
-async function checkSound(engine,autoplay,mobile){
+async function checkScore(){
+  const page=await browser.newPage()
+  const errors=monitor(page)
+  await page.goto(url)
+  const result=await page.evaluate(async({book,times})=>{
+    const {soundtrack}=await import('./src/sound.js')
+    const rate=24000
+    const entry=id=>({...book.find(e=>e.id===id),...times[id]})
+    function rms(data,a,b){
+      const samples=data.subarray(Math.round(a*rate),Math.round(b*rate))
+      return Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length)
+    }
+    async function render(cuts,seconds,isolateBell=false){
+      const ctx=new OfflineAudioContext(isolateBell?2:1,seconds*rate,rate)
+      const score=soundtrack(ctx.destination,.12)
+      for(const [at,item] of cuts){
+        score.schedule(at)
+        score.cue(item,at)
+      }
+      score.schedule(seconds)
+      const recorded=await ctx.startRendering()
+      const left=recorded.getChannelData(0)
+      if(!isolateBell)return left
+      // The room on Silver Cling is stereo. Subtract the mono accompaniment
+      // so a missed or stale strike can't hide behind other sounding notes.
+      const right=recorded.getChannelData(1)
+      return left.map((v,i)=>v-right[i])
+    }
+    // With dialogue ducking removed, navigation inside an arrangement must
+    // null against the same uninterrupted performance, including note tails.
+    const changes=[[0,'task'],[47.11,'dispatch'],[52.21,'elf'],[54.6,'dispatch'],[56.31,'dispatch'],
+      [61,'effort'],[80.5,'single'],[85.12,'cascade'],[88,'tunnel'],[93.46,'stadium'],
+      [103.81,'pass'],[107,'blind'],[127.29,'names'],[135.3,'credits']]
+    const cuts=changes.map(([at,id])=>[at,{...entry(id),cues:[]}])
+    const straight=await render(cuts.filter(([,{id}])=>['task','effort','stadium'].includes(id)),140)
+    const navigated=await render(cuts,140)
+    const difference=navigated.map((v,i)=>v-straight[i])
+    const levels=changes.slice(1).map(([at])=>rms(navigated,at-.25,at+.25))
+    const finale=await render([[0,entry('holiday')]],34)
+    const turn=times.holiday.cues.at(-2)[1]
+    const replay=await render([[0,entry('holiday')],[32,entry('globe')]],35)
+    const train=entry('dispatch')
+    const bells=await render([[3.7,entry('task')],[20,train],[21,entry('elf')],
+      [25,train],[31,entry('task')],[60,{...train,...train.alternate}],[65.1,entry('elf')]],69,true)
+    return {error:rms(difference,0,140),minimum:Math.min(...levels),wait:rms(navigated,17,47),
+      opening:rms(bells,0,2),skipped:rms(bells,4,27.44),fast:rms(bells,27.44,30.09),
+      held:rms(bells,35,61.9),advanced:rms(bells,61.9,65.09),
+      sign:rms(finale,turn+3.2,turn+4.55),chord:rms(finale,28,29),end:rms(finale,31,34),restart:rms(replay,33,34)}
+  },{book,times})
+  console.log('Rendered score RMS',result)
+  assert(result.error<.000001,'navigation changed the musical phase')
+  assert(result.minimum>.001&&result.wait>.001,'missing music at a cut or wait')
+  assert(result.opening>.0001&&result.fast>.0001&&result.advanced>.0001,'missing bell at the globe or after dispatch')
+  assert(result.skipped===0&&result.held===0,'stale, repeated or early bell')
+  assert(result.sign===0&&result.chord>.001&&result.end===0&&result.restart>.001,'finale silence or cadence')
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+async function checkSound(engine,autoplay,mobile,modes){
   const dir=mobile?'portrait':'desktop'
   const viewport=mobile?{width:390,height:844}:{width:960,height:540}
-  for(const muted of [false,true]){
+  for(const mode of modes){
+    const muted=['muted','before','during'].includes(mode)
     const page=await engine.newPage({viewport,isMobile:mobile,hasTouch:mobile})
     const errors=monitor(page)
     // Meter the real destination, not the intended button or gain value.
-    await page.addInitScript(()=>{
+    await page.addInitScript(({autoplay,mode})=>{
       const connect=AudioNode.prototype.connect,start=AudioBufferSourceNode.prototype.start
-      const probe=window.probe={outputs:0,readings:0}
+      const probe=window.probe={outputs:0,readings:0,starts:0,prompts:0}
+      window.addEventListener('story-start',()=>probe.starts++)
+      if(!autoplay&&mode==='quick'){
+        DeviceOrientationEvent.requestPermission=async()=>{
+          probe.gesture=navigator.userActivation.isActive
+          await new Promise(resolve=>setTimeout(resolve,3300))
+          probe.promptEnd=[probe.ctx.currentTime,probe.readings,probe.starts,document.getElementById('start').hidden]
+          return 'granted'
+        }
+      }else if(!autoplay)DeviceOrientationEvent.requestPermission=async()=>{probe.prompts++;return 'denied'}
+      if(mode==='quick'||mode==='during'){
+        // Sample inside the page so browser round trips cannot miss the intro.
+        document.addEventListener('click',e=>{
+          if(!e.target.closest('#play'))return
+          probe.pressed=probe.ctx.currentTime
+          setTimeout(()=>{
+            probe.intro=probe.rms()
+            probe.before=[probe.starts,probe.readings,document.getElementById('start').hidden]
+            if(mode==='during'){
+              probe.mutedAt=probe.ctx.currentTime
+              document.getElementById('mute').click()
+            }
+          },850)
+        },true)
+      }
+      if(autoplay&&(mode==='quick'||mode==='during')){
+        const observer=new MutationObserver(()=>{
+          const play=document.querySelector('#play:enabled')
+          if(!play)return
+          observer.disconnect()
+          play.click()
+        })
+        observer.observe(document,{subtree:true,attributes:true,attributeFilter:['disabled']})
+      }
+      const decode=AudioContext.prototype.decodeAudioData
+      AudioContext.prototype.decodeAudioData=async function(...args){
+        const buffer=await decode.apply(this,args)
+        probe.loaded=this.currentTime
+        return buffer
+      }
       AudioNode.prototype.connect=function(target,...rest){
         if(target===this.context.destination){
           probe.outputs++
+          probe.master=this
           probe.ctx=this.context
           const meter=this.context.createAnalyser()
           meter.fftSize=32768
@@ -1035,34 +1370,72 @@ async function checkSound(engine,autoplay,mobile){
       AudioBufferSourceNode.prototype.start=function(...args){
         if(this.buffer?.duration>120){
           probe.readings++
+          probe.firstGain=probe.master.gain.value
           probe.origin=this.context.currentTime
         }
         return start.apply(this,args)
       }
-    })
+    },{autoplay,mode})
     await page.goto(url)
-    await page.waitForSelector('#play:enabled',{timeout:90000})
+    await page.waitForFunction(()=>window.probe.pressed!==undefined||document.querySelector('#play:enabled'),null,{polling:25,timeout:90000})
     const press=selector=>mobile?page.tap(selector):page.click(selector)
     const meter=()=>page.evaluate(()=>probe.rms())
     const capture=key=>page.screenshot({path:`output/${dir}/sound-${key}.jpg`,quality:94})
-    await page.waitForTimeout(1200)
-    const intro=await meter()
-    assert.equal(await page.evaluate(()=>probe.ctx.state),autoplay?'running':'suspended')
-    assert.equal(await page.evaluate(()=>probe.readings),0)
-    assert(autoplay?intro>.0001&&intro<.055:intro===0,`globe level ${intro}`)
-    if(muted){
+    if(['before','waited','muted','restore'].includes(mode)){
+      await page.waitForTimeout(mode==='waited'?3000:1200)
+      const intro=await meter()
+      assert.equal(await page.evaluate(()=>probe.ctx.state),autoplay?'running':'suspended')
+      assert(autoplay?intro>.0001&&intro<.055:intro===0,`globe level ${intro}`)
+      assert.deepEqual(await page.evaluate(()=>[probe.readings,probe.starts,probe.prompts]),[0,0,0])
       await capture('globe')
-      await press('#mute')
+    }
+    if(mode==='before'||mode==='restore'){
+      const box=await page.locator('#play').boundingBox()
+      await page.keyboard.press('m')
       await page.waitForTimeout(850)
       assert.equal(await meter(),0)
+      assert.deepEqual(await page.locator('#play').boundingBox(),box)
       assert.match(await page.textContent('#loading'),/Muted · Captions on/)
       await capture('muted')
     }
-    if(mobile)await press('#play')
-    else await page.keyboard.press('Space')
+    if(!autoplay||!['quick','during'].includes(mode)){
+      assert.equal(await page.evaluate(()=>probe.readings),0)
+      await page.evaluate(()=>probe.pressed=probe.ctx.currentTime)
+      if(mode==='before')await page.keyboard.press('Space')
+      else await press(mode==='muted'?'#play-muted':'#play')
+    }
     await page.waitForFunction(()=>probe.ctx.currentTime-probe.origin>2.3,null,{polling:40,timeout:20000})
+    const {pressed,intro,before,mutedAt,origin,loaded,starts,promptEnd,gesture}=await page.evaluate(()=>{
+      const {pressed,intro,before,mutedAt,origin,loaded,starts,promptEnd,gesture}=probe
+      return {pressed,intro,before,mutedAt,origin,loaded,starts,promptEnd,gesture}
+    })
+    if(!autoplay&&mode==='quick'){
+      assert(gesture&&promptEnd[0]>2.5&&origin>=promptEnd[0])
+      assert.deepEqual(promptEnd.slice(1),[0,0,false])
+    }
+    if(mode==='quick'||mode==='during'){
+      assert(intro>.0001&&intro<.055,`music after Play: ${intro}`)
+      assert.deepEqual(before,[0,0,false])
+    }
+    assert.equal(starts,1)
+    assert.equal(await page.evaluate(()=>probe.firstGain),muted?0:1)
+    assert.equal(await page.getAttribute('#mute','aria-pressed'),String(muted))
+    if(mobile&&mode==='muted')assert.equal(await page.evaluate(()=>probe.prompts),1)
+    if(!muted)assert(origin>=2.5,`short intro: ${origin}`)
+    if(mode==='during')assert(origin>=mutedAt&&origin<Math.max(2.5,loaded+.1),`mute did not shorten intro: ${mutedAt} / ${origin}`)
+    const deadline=Math.max(loaded,mutedAt??pressed,muted?0:2.62,promptEnd?.[0]??0)
+    assert(origin<deadline+.55,`unnecessary wait: ${origin} vs ${deadline}`)
     const during=await meter()
     assert(muted?during===0:during>.01,`first line level ${during}`)
+    if(['waited','during','restore','before'].includes(mode)){
+      assert.equal(await page.textContent('#caption'),muted?times.globe.lines[0][0]:'')
+      await page.keyboard.press('r')
+      assert.deepEqual(await page.evaluate(()=>[probe.readings,probe.starts]),[2,1])
+      assert.deepEqual(errors,[])
+      console.log(dir,{mode,pressed,intro,mutedAt,loaded,origin,during})
+      await page.close()
+      continue
+    }
     await page.keyboard.press('p')
     await page.waitForFunction(()=>probe.ctx.state==='suspended',null,{polling:40})
     await page.keyboard.press('c')
@@ -1092,7 +1465,7 @@ async function checkSound(engine,autoplay,mobile){
       assert.equal(await page.getAttribute('body','data-shot'),'benchmark')
     }
     assert.deepEqual(errors,[])
-    console.log(dir,{autoplay,muted,intro,during,after})
+    console.log(dir,{mode,pressed,intro,loaded,origin,during,after})
     await page.close()
   }
 }
@@ -1156,6 +1529,88 @@ async function captionReview(width,height){
   assert.deepEqual(errors,[])
   await page.close()
 }
+// Render one continuous performance over the edit, not a fresh score per shot.
+async function renderAudio(page,cuts,intro=0){
+  // Cut the listening reel after scoring the whole journey, so the harmony
+  // and space between strikes are exactly those of a first, no-wait play.
+  const performance=silver?[throughStadium('story'),...tour.slice(tour.findIndex(e=>e.id==='blind')).map(e=>whole(e.id))]:cuts
+  const result=await page.evaluate(async({cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver})=>{
+    const {soundtrack,globeScore}=await import('./src/sound.js')
+    const rate=24000,lead=intro||globeScore.minimum+globeScore.lead
+    const duration=lead+performance.reduce((sum,[,,seconds])=>sum+seconds,0)
+    const ctx=new OfflineAudioContext(silver?2:1,Math.round(duration*rate),rate)
+    const master=ctx.createGain()
+    master.connect(ctx.destination)
+    if(soundDemo){
+      master.gain.setValueAtTime(1,lead-1.008)
+      master.gain.linearRampToValueAtTime(0,lead-1)
+      master.gain.setValueAtTime(0,lead+5)
+      master.gain.linearRampToValueAtTime(1,lead+5.008)
+    }
+    const score=soundtrack(master,globeScore.lead)
+    score.schedule(lead)
+    const buffers=new Map()
+    let at=lead
+    const starts=new Map()
+    for(const [id,from,seconds] of performance){
+      const item=times[id]
+      if(item||id==='story'){
+        const track=id==='story'||item.offset!==undefined?'story':id
+        if(!buffers.has(track)){
+          const res=await fetch(`audio/${track}.wav`)
+          if(!res.ok)throw Error(`Missing ${track} reading`)
+          buffers.set(track,await ctx.decodeAudioData(await res.arrayBuffer()))
+        }
+        const voice=ctx.createBufferSource()
+        voice.buffer=buffers.get(track)
+        voice.connect(master)
+        const offset=(item?.offset??0)+from
+        voice.start(at,offset,seconds)
+        const sequence=id==='story'||id==='cocoa'?tour.filter(e=>times[e.id].offset!==undefined):tour.filter(e=>e.id===id)
+        for(const entry of sequence){
+          const timing=times[entry.id]
+          const delta=track==='story'?timing.offset-offset:-from
+          if(delta+timing.duration+(timing.breath??0)<=0||delta>=seconds)continue
+          starts.set(entry.id,at+delta)
+          score.schedule(at+delta)
+          score.cue({...entry,...timing},at+delta,Math.max(0,-delta))
+        }
+      }
+      at+=seconds
+      score.schedule(at)
+    }
+    const rendered=await ctx.startRendering()
+    let data=rendered.getChannelData(0).subarray(intro?0:Math.round(lead*rate))
+    if(silver){
+      const right=rendered.getChannelData(1)
+      const reel=new Float32Array(2*Math.round((intro+cuts.reduce((sum,[,,s])=>sum+s,0))*rate))
+      let cursor=0
+      for(const [id,from,seconds] of cuts){
+        const start=cursor?Math.round((starts.get(id)+from)*rate):0
+        const count=Math.round((seconds+(cursor?0:intro))*rate)
+        for(let i=0;i<count;i++){
+          const fade=Math.min(1,i/(rate*.085),(count-i)/(rate*.22))
+          reel[cursor++]=data[start+i]*fade
+          reel[cursor++]=right[start+i]*fade
+        }
+      }
+      data=reel
+    }
+    if(trial){
+      const cut=13*rate,back=cut+trialHold*rate
+      data.copyWithin(back,cut)
+      data.fill(0,cut,back)
+      for(let i=0;i<480;i++){
+        data[cut-1-i]*=i/480
+        data[back+i]*=i/480
+      }
+    }
+    const bytes=new Uint8Array(data.buffer,data.byteOffset,data.byteLength),chunks=[]
+    for(let i=0;i<bytes.length;i+=32766)chunks.push(btoa(String.fromCharCode(...bytes.subarray(i,i+32766))))
+    return chunks.join('')
+  },{cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver})
+  return Buffer.from(result,'base64')
+}
 async function readmePreview(){
   const {page,step,errors}=await setup(false,{width:1280,height:720})
   await page.addStyleTag({content:'main > :not(#stage){display:none!important}'})
@@ -1177,11 +1632,12 @@ async function readmePreview(){
   }
   assert.equal(await page.getAttribute('body','data-shot'),'parcel')
   assert.deepEqual(errors,[])
+  const audio=await renderAudio(page,[['story',0,end]])
   execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,
-    '-i','audio/story.wav','-t',String(end),'-af',`afade=t=out:st=${end-.36}:d=0.36`,
+    '-f','f32le','-ar','24000','-ac','1','-i','-','-t',String(end),'-af',`afade=t=out:st=${end-.36}:d=0.36`,
     '-vf','scale=out_color_matrix=bt709','-colorspace','bt709','-pix_fmt','yuv420p',
     '-c:v','libx264','-preset','slow','-crf','21','-maxrate','2800k','-bufsize','4000k','-c:a','aac','-b:a','128k',
-    '-movflags','+faststart',`${dir}/opening.mp4`])
+    '-movflags','+faststart',`${dir}/opening.mp4`],{input:audio})
   const raw={width,pageHeight,height:pageHeight*images.length,channels:3}
   await sharp(Buffer.concat(images),{raw}).webp({quality:47,effort:6,loop:0,delay}).toFile(`${dir}/opening.webp`)
   for(let i=0;i<frames;i++)unlinkSync(`${dir}/${i}.jpg`)
@@ -1189,30 +1645,19 @@ async function readmePreview(){
 }
 async function film(){
   const {page,step,press,errors,launch,quietLaunch}=await setup(false)
-  const name=soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
+  const name=silver?'silver':music?'music':soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
   const dir=`output/${name}-frames`
   mkdirSync(dir,{recursive:true})
   let n=0
-  const audio=[]
+  const cuts=[]
   if(captions)await page.keyboard.press('m')
   const unmuteFrame=5*fps
-  if(controls||soundDemo){
-    const audible=soundDemo?3.5:1.75
+  if(controls||soundDemo||silver){
+    const audible=soundDemo?3.5:2.625
     while(n<fps*audible)writeFileSync(`${dir}/${n++}.jpg`,launch)
     if(soundDemo)while(n<fps*(audible+1))writeFileSync(`${dir}/${n++}.jpg`,quietLaunch)
-    const intro=await page.evaluate(async({seconds,audible})=>{
-      const {scoreBeat,globeScore}=await import('./src/sound.js')
-      const ctx=new OfflineAudioContext(1,seconds*24000,24000)
-      const box=ctx.createGain()
-      box.connect(ctx.destination)
-      box.gain.value=globeScore.level
-      box.gain.setValueAtTime(globeScore.level,audible-.008)
-      box.gain.linearRampToValueAtTime(0,audible)
-      for(let i=0,t=globeScore.lead;t<audible;i++,t+=globeScore.interval)scoreBeat(box,t,i)
-      return Array.from((await ctx.startRendering()).getChannelData(0))
-    },{seconds:n/fps,audible})
-    audio.push(Buffer.from(Float32Array.from(intro).buffer))
   }
+  const intro=n/fps
   for(const [id,start,seconds] of excerpts){
     const frames=Math.round(fps*seconds)
     console.log(`Rendering ${id}: ${frames} frames from ${n}`)
@@ -1280,67 +1725,16 @@ async function film(){
       await page.screenshot({path:`${dir}/${n}.jpg`,quality:94,timeout:90000})
       n++
     }
-    if(captions){
-      audio.push(Buffer.alloc(frames*24000/fps*4))
-      continue
-    }
-    if(id==='story'||times[id]?.offset!==undefined){
-      if(continuous)assert.equal(tour[landing].id,'stadium')
-      const slice=execFileSync(ffmpeg.path,['-v','error','-ss',(offset+start).toFixed(8),'-i','audio/story.wav',
-        '-af',`aresample=24000,apad,atrim=end_sample=${frames*24000/fps},afade=t=in:d=0.012,afade=t=out:st=${frames/fps-.04}:d=0.04`,
-        '-ar','24000','-ac','1','-f','f32le','-'],{maxBuffer:20*1024*1024})
-      assert.equal(slice.byteLength,frames*24000/fps*4)
-      if(soundDemo&&id==='globe'){
-        const samples=new Float32Array(slice.buffer,slice.byteOffset,frames*24000/fps)
-        const on=unmuteFrame*24000/fps
-        samples.fill(0,0,on)
-        for(let j=0;j<192;j++)samples[on+j]*=j/192
-      }
-      audio.push(slice)
-      continue
-    }
-    const pcm=await page.evaluate(async({id,start,frames,fps,timing})=>{
-      const {scoreBeat,stageSound,scoreEnvelope}=await import('./src/sound.js')
-      const rate=24000,length=frames*rate/fps
-      const ctx=new OfflineAudioContext(1,length,rate)
-      const bus=ctx.createGain()
-      bus.connect(ctx.destination)
-      if(timing.cues.length){
-        const narrator=ctx.createBufferSource()
-        narrator.buffer=await ctx.decodeAudioData(await (await fetch(`audio/${id}.wav`)).arrayBuffer())
-        narrator.connect(ctx.destination)
-        narrator.start(0,start)
-      }
-      bus.gain.value=.15
-      for(let t=0;t<frames/fps;t+=.1){
-        const talking=timing.cues.some(([a,b])=>t+start>=a-.08&&t+start<b+.15)
-        bus.gain.setTargetAtTime(talking?.14:.47,t,talking?.035:.23)
-      }
-      if(start===0)stageSound(bus,{id,...timing},0)
-      const music=ctx.createGain()
-      music.connect(bus)
-      scoreEnvelope(music,{id,...timing},0)
-      const stop=id==='holiday'?timing.duration-3.62:frames/fps
-      for(let i=0;i*.43<stop;i++)scoreBeat(music,i*.43,i)
-      const data=(await ctx.startRendering()).getChannelData(0)
-      for(let i=0;i<length;i++)data[i]*=Math.min(1,i/480,(length-i)/1920)
-      return Array.from(data)
-    },{id,start,frames,fps,timing:times[id]??{cues:[]}})
-    const samples=Float32Array.from(pcm)
-    if(trial){
-      const cut=13*24000,back=cut+trialHold*24000
-      samples.copyWithin(back,cut)
-      samples.fill(0,cut,back)
-      for(let i=0;i<480;i++){
-        samples[cut-1-i]*=i/480
-        samples[back+i]*=i/480
-      }
-    }
-    audio.push(Buffer.from(samples.buffer))
+    if(continuous)assert.equal(tour[landing].id,'stadium')
+    cuts.push([id,start,frames/fps])
   }
+  const audio=captions?Buffer.alloc(n*24000/fps*4):await renderAudio(page,cuts,intro)
+  const channels=silver?2:1
+  assert.equal(audio.length,n*24000/fps*4*channels)
   assert.deepEqual(errors,[])
-  writeFileSync(`${dir}/audio.f32`,Buffer.concat(audio))
-  execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,'-f','f32le','-ar','24000','-ac','1','-i',`${dir}/audio.f32`,
+  writeFileSync(`${dir}/audio.f32`,audio)
+  execFileSync(ffmpeg.path,['-v','error','-y','-framerate',String(fps),'-i',`${dir}/%d.jpg`,'-f','f32le','-ar','24000','-ac',String(channels),'-i',`${dir}/audio.f32`,
+    ...music?['-af',`afade=t=in:d=0.04,afade=t=out:st=${n/fps-.24}:d=0.24`]:[],
     '-t',String(n/fps),'-c:v','libx264','-crf',ending?'17':'21',...ending?[]:['-maxrate','2350k','-bufsize','3600k'],
     '-pix_fmt','yuv420p','-c:a','aac','-ar','48000','-b:a','160k','-movflags','+faststart',`output/${name}.mp4`])
   const sound=execFileSync(ffmpeg.path,['-v','error','-i',`output/${name}.mp4`,'-vn','-f','s16le','-ar','24000','-ac','1','-'],{maxBuffer:12*1024*1024})
@@ -1436,7 +1830,8 @@ async function audienceReview(){
     await page.goto(`${site}${advanced?'index.html':''}?campaign=ignored#private`)
     await page.waitForSelector('#play:enabled',{state:'attached'})
     await check(1)
-    await key('Space')
+    if(mode==='skips')await key('Space')
+    else await page.click(advanced?'#play-muted':'#play')
     await page.waitForSelector('body[data-shot=globe]',{state:'attached'})
     await check(2)
     if(mode==='skips'){
@@ -1564,9 +1959,10 @@ async function crossing(mobile){
   assert.deepEqual(errors,[])
   await page.close()
 }
-async function dial(mobile){
-  const {page,step,press,errors}=await setup(mobile)
-  const dir=mobile?'portrait':'desktop'
+async function dial(mobile,viewport){
+  const {page,step,press,errors}=await setup(mobile,viewport)
+  const dir=viewport?'narrow':mobile?'portrait':'desktop'
+  mkdirSync(`output/${dir}`,{recursive:true})
   await press('#help')
   await press('#chapters button:nth-child(3)')
   await press('#next')
@@ -1587,6 +1983,40 @@ async function dial(mobile){
       const input=await sharp(await page.screenshot()).resize(width,height).toBuffer()
       tiles.push({input,left:tiles.length%cols*width,top:i*height})
     }
+    await step(durationOf('effort')-last+.1)
+    assert.match(await page.textContent('#labels'),new RegExp(`Effort: ${name}`))
+    await page.screenshot({path:`output/${dir}/junction-${name}.jpg`,quality:95})
+  }
+  // Track the red grip in the hero close-up, including a full throw each way.
+  if(!viewport){
+    await press('#replay')
+    await step(1.9)
+    const grip=async()=>{
+      const clip=mobile?{x:94,y:301,width:200,height:180}:{x:470,y:114,width:210,height:180}
+      const pixels=await sharp(await page.screenshot({clip})).removeAlpha().raw().toBuffer()
+      let x=0,y=0,n=0
+      for(let i=0;i<pixels.length;i+=3){
+        if(pixels[i]<140||pixels[i+1]>45||pixels[i+2]>60)continue
+        x+=i/3%clip.width
+        y+=Math.floor(i/3/clip.width)
+        n++
+      }
+      assert(n>200,'red grip is visible')
+      return [x/n,y/n]
+    }
+    const [right,low]=await grip()
+    await press('#actions button:nth-child(3)')
+    await step(.37)
+    const [middle,high]=await grip()
+    await step(.4)
+    const [left,settled]=await grip()
+    assert(left+40<middle&&middle+40<right&&high+70<low&&Math.abs(settled-low)<10,
+      `grip should travel over High: ${right},${low} → ${middle},${high} → ${left},${settled}`)
+    await press('#actions button:nth-child(5)')
+    await step(.37)
+    assert(Math.abs((await grip())[1]-high)<8)
+    await step(.4)
+    assert(Math.abs((await grip())[0]-right)<8)
   }
   await sharp({create:{width:cols*width,height:height*3,channels:3,background:'black'}})
     .composite(tiles).jpeg({quality:94}).toFile(`output/dial-${dir}.jpg`)
@@ -1631,10 +2061,14 @@ async function cameraSheet(mobile,id){
 }
 try{
   if(process.argv.includes('--audience'))await audienceReview()
+  else if(process.argv.includes('--score-check'))await checkScore()
+  else if(process.argv.includes('--tilt'))await tiltReview()
   else if(soundCheck){
-    await checkSound(browser,true,false)
+    await checkSound(browser,true,false,['muted','restore','quick','during','waited'])
     const blocked=await chromium.launch({args:['--autoplay-policy=document-user-activation-required']})
-    try{await checkSound(blocked,false,true)}finally{await blocked.close()}
+    try{
+      await checkSound(blocked,false,true,['muted','restore','quick','before','during'])
+    }finally{await blocked.close()}
   }else if(process.argv.includes('--cc-layout')){
     for(const [w,h] of [[960,540],[390,844],[320,568],[812,375]])await captionReview(w,h)
   }
@@ -1643,12 +2077,18 @@ try{
     await stops(true)
     await stops(true,{width:320,height:568})
   }
+  else if(process.argv.includes('--menu')){
+    await preplayMenuReview()
+    await menuReview(false,{width:1080,height:660})
+    await menuReview(true,{width:390,height:844})
+    await menuReview(true,{width:320,height:568})
+  }
   else if(process.argv.includes('--transport')){
     await transportReview(false)
     await transportReview(true)
     await transportReview(true,{width:320,height:568})
   }
-  else if(process.argv.includes('--dial')){await dial(false);await dial(true)}
+  else if(process.argv.includes('--dial')){await dial(false);await dial(true);await dial(true,{width:320,height:568})}
   else if(process.argv.includes('--cocoa')||process.argv.includes('--sweep')){
     for(const mobile of [false,true])await cameraSheet(mobile,process.argv.includes('--cocoa')?'cocoa':'lights')
   }

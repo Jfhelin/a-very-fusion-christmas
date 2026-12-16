@@ -1,22 +1,23 @@
 import {book,production,tracks} from './book.js'
 import {openGlobe,mute,prepare,play,pause,clock} from './sound.js'
 import {draw} from './stage.js'
-import {illustratedTask} from './routing.js'
+import {effortPosition,illustratedTask} from './routing.js'
 import {compare,highlightStep,invite} from './comparison.js'
 import {costs} from './season.js'
 import {cameraLook} from './look.js'
 
 const $=id=>document.getElementById(id)
-const footer=document.querySelector('footer'),dialog=document.querySelector('dialog')
+const footer=document.querySelector('footer'),dialog=$('controls'),black=$('black')
 const defaults={route:0,effort:1,task:null,accept:false}
 const state={...defaults,angle:0,tilt:0,zoom:1,lookX:0,lookY:0}
 let resumeAfterApp=false
 let pendingVote=false
-let index=0,running=false,ready=false,paused=false,muted=false,end=false,presenter
+let index=0,running=false,ready=false,starting=false,paused=false,muted=false,end=false,presenter
 let current=book[0]
 const here=()=>current
 const labels=['','The last parcel','Dispatch','Inside the desk','Three routes','Boxing Day','The blind trial','A season','The lights']
 const startButton=$('play')
+const mutedButton=$('play-muted')
 const trialIndex=book.findIndex(item=>item.id==='blind')
 const checkpoints={
   task:'Choose a model, or select Next to take the fast train.',
@@ -78,6 +79,10 @@ function act(){
   $('prev').disabled=index===0
   const {id}=here()
   function select(key,value){
+    if(key==='effort'&&value!==state.effort){
+      const at=clock(),from=paused?value:effortPosition(at,state)
+      state.effortMove={from,at,duration:.24+.25*Math.abs(value-from)}
+    }
     state[key]=value
     if(id==='effort')syncInputs()
     else act()
@@ -140,6 +145,8 @@ function go(to,reason){
   if(entry.id==='task')state.route=0
   for(const [i,button] of Array.from($('chapters').children).entries()){
     button.disabled=(pendingVote&&i>=6)||(!!checkpoints[entry.id]&&i>=entry.chapter)
+    if(i+1===entry.chapter)button.setAttribute('aria-current','step')
+    else button.removeAttribute('aria-current')
   }
   if(index===0)Object.assign(state,defaults)
   if(entry.id==='gauges')state.task=null
@@ -147,6 +154,7 @@ function go(to,reason){
   $('benchmark').hidden=entry.id!=='benchmark'
   state.scrub=null
   state.heat=null
+  state.effortMove=null
   $('chapter').textContent=`0${entry.chapter}  /  ${labels[entry.chapter]}`
   if(entry.id==='blind'||index===0)state.vote=null
   compare(entry,state,expanded=>{
@@ -173,7 +181,8 @@ function updatePresenter(){
 function soundControls(){
   $('mute').setAttribute('aria-pressed',String(muted))
   $('mute').title=muted?'Unmute and hide captions (M)':'Mute and show captions (M)'
-  if(ready)$('loading').textContent=muted?'Tap or Space · Muted · Captions on':'Tap or Space · Mute for captions'
+  if(ready)$('loading').textContent=muted?'Muted · Captions on':'Muted playback includes captions'
+  if(starting)$('loading').textContent=muted?'Starting · Captions on':'Starting the story…'
   if(presenter&&!presenter.closed)presenter.document.getElementById('sound').textContent=$('mute').title
 }
 function toggleMute(){
@@ -182,16 +191,20 @@ function toggleMute(){
   soundControls()
   if(running)caption(here(),clock())
 }
-async function start(){
+async function start(silent=muted){
   if(!ready||running)return
   ready=false
-  startButton.disabled=true
-  $('loading').textContent='Warming up the orchestra…'
+  starting=true
+  startButton.disabled=mutedButton.disabled=true
+  if(silent!==muted)toggleMute()
+  else soundControls()
   try{
-    await prepare(tracks)
+    await prepare(tracks,look.start)
   }catch(error){
     $('loading').textContent=`Audio failed: ${error.message}. Check the audio files and reload.`
     throw error
+  }finally{
+    starting=false
   }
   running=true
   $('start').hidden=true
@@ -216,7 +229,7 @@ async function present(){
   if(!running)await start()
   if(!running){panel?.close();return}
   presenter=panel
-  if(!presenter){dialog.showModal();return}
+  if(!presenter)return look.tell('Allow pop-ups to open presenter notes.')
   presenter.document.body.innerHTML=`<style>body{font:20px/1.5 system-ui;background:#131c2b;color:#fff3dc;padding:30px}button{padding:12px;margin:5px}</style><small>Presenter</small><h2></h2><p></p><strong></strong><hr>`
   action('',toggleMute,false,presenter.document.body).id='sound'
   presenter.onkeydown=e=>{
@@ -226,29 +239,98 @@ async function present(){
   soundControls()
   updatePresenter()
 }
-startButton.onclick=start
+startButton.onclick=()=>start(false)
+mutedButton.onclick=()=>start(true)
 $('prev').onclick=previous
 $('next').onclick=next
 $('pause').onclick=()=>setPause(!paused)
 $('replay').onclick=()=>go(index)
 $('mute').onclick=e=>{
   toggleMute()
-  if(ready&&e.detail)startButton.focus({preventScroll:true})
+  if(ready&&e.detail)(muted?mutedButton:startButton).focus({preventScroll:true})
+}
+async function fullscreen(){
+  if(!document.fullscreenEnabled)return look.tell('Full screen is unavailable in this browser.')
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  }catch(error){
+    console.warn('Full screen unavailable:',error)
+    look.tell('Could not switch full screen in this browser.')
+  }
 }
 let resumeOnClose=false
-$('help').onclick=()=>{
-  if(dialog.open)return dialog.close()
-  resumeOnClose=running&&!paused
-  if(resumeOnClose)setPause(true)
-  dialog.showModal()
+function openPanel(panel){
+  if(dialog.open)dialog.close()
+  else{
+    resumeOnClose=running&&!paused
+    if(resumeOnClose)setPause(true)
+    if(presenter&&!presenter.closed)presenter.document.body.inert=true
+  }
+  panel.showModal()
+  panel.scrollTop=0
 }
-dialog.onclose=()=>{if(resumeOnClose&&paused)setPause(false)}
-$('close').onclick=()=>dialog.close()
+function dismiss(resume=resumeOnClose){
+  if(black.open)black.close()
+  else dialog.close()
+  if(presenter&&!presenter.closed)presenter.document.body.inert=false
+  if(resume&&paused)setPause(false)
+}
+const shortcuts=new Map()
+function command(label,key,fn,parent=$('commands')){
+  const button=action(label,null,false,parent)
+  if(fn)button.onclick=()=>{
+    dismiss()
+    fn()
+  }
+  const shortcut=key==='→'?'ArrowRight':key==='←'?'ArrowLeft':key
+  button.setAttribute('aria-keyshortcuts',shortcut)
+  shortcuts.set(shortcut.toLowerCase(),button)
+  const hint=document.createElement('kbd')
+  hint.setAttribute('aria-hidden','true')
+  hint.textContent=key
+  button.append(hint)
+  return button
+}
+function openMenu(){
+  const commands=$('commands'),scene=$('scene-commands')
+  shortcuts.clear()
+  commands.replaceChildren()
+  scene.replaceChildren()
+  if(running){
+    command('Previous','←',previous).disabled=$('prev').disabled
+    command(index===book.length-1?'Restart':'Next','→',next).disabled=$('next').hidden
+    command('Replay','R',()=>go(index))
+    command(paused?'Resume':'Pause','P').onclick=()=>dismiss(!resumeOnClose)
+    command('First','Home',()=>go(0))
+    command('Last','End',()=>go(book.length-1)).disabled=pendingVote||!!checkpoints[here().id]
+    command('Reset view','0',view)
+    for(const [i,b] of $('actions').querySelectorAll('button:not(#reset-view)').entries()){
+      command(b.textContent,String(i+1),()=>b.click(),scene)
+    }
+  }else command('Play story','→',start).disabled=!ready
+  command(muted?'Unmute':'Mute + CC','M',toggleMute)
+  command(document.fullscreenElement?'Exit full screen':'Full screen','F',fullscreen)
+  command('Black','B').onclick=()=>openPanel(black)
+  command('Presenter notes','V',present).disabled=!running&&!ready
+  $('scene-options').hidden=!scene.childElementCount
+  $('menu-guide').textContent=running&&checkpoints[here().id]||'Four stops: choose a model, explore the desk, vote and compare scores.'
+  openPanel(dialog)
+}
+$('help').onclick=openMenu
+$('close').onclick=black.onclick=()=>dismiss()
+for(const panel of [dialog,black])panel.oncancel=e=>{
+  e.preventDefault()
+  dismiss()
+}
+dialog.onclick=e=>{
+  if(e.target!==dialog)return
+  const {left,right,top,bottom}=dialog.getBoundingClientRect()
+  if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)dismiss()
+}
 $('dismiss').onclick=()=>$('results').close()
 for(let i=1;i<=book.at(-1).chapter;i++)action(`${i} · ${labels[i]}`,async()=>{
-  // go() resumes immediately. A later close event must not undo a new pause.
-  resumeOnClose=false
-  dialog.close()
+  dismiss()
   if(!running)await start()
   if(running)go(book.findIndex(item=>item.chapter===i))
 },false,$('chapters'))
@@ -256,7 +338,7 @@ const pointers=new Map()
 let dragging=false
 const span=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
 const canvas=$('stage')
-const look=cameraLook(canvas,()=>pointers.size||paused||dialog.open||$('results').open||$('demos').classList.contains('expanded'))
+const look=cameraLook(canvas,()=>pointers.size||paused||dialog.open||black.open||$('results').open||$('demos').classList.contains('expanded'))
 canvas.onpointerdown=e=>{
   if(!running)return
   look.reset()
@@ -288,6 +370,19 @@ canvas.onwheel=e=>{
 addEventListener('keydown',async e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
   const k=e.key.toLowerCase()
+  if(black.open){
+    if(k==='b'&&!e.repeat)dismiss()
+    return
+  }
+  if(dialog.open){
+    if(k==='?'&&!e.repeat)return dismiss()
+    const button=shortcuts.get(k==='n'?'v':k)
+    if(button){
+      e.preventDefault()
+      if(!e.repeat)button.click()
+    }
+    return
+  }
   const closeApp=$('demos').querySelector('.open .back')
   if(closeApp){
     if(k==='escape')closeApp.click()
@@ -295,15 +390,9 @@ addEventListener('keydown',async e=>{
   }
   if(k==='m'&&!e.repeat)return toggleMute()
   if(e.target.tagName==='INPUT'||$('results').open)return
-  if(k==='b'&&running){
-    $('black').hidden=!$('black').hidden
-    setPause(!$('black').hidden)
-    return
-  }
-  if(!$('black').hidden)return
-  if(k==='?')return $('help').click()
-  if(dialog.open)return
-  if(k==='f')return document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+  if(k==='b'&&!e.repeat)return openPanel(black)
+  if(k==='?'&&!e.repeat)return openMenu()
+  if(k==='f'&&!e.repeat)return fullscreen()
   if((k==='enter'||k===' ')&&e.target.tagName==='BUTTON')return
   if([' ','enter','arrowright','arrowdown','pagedown'].includes(k)){
     e.preventDefault()
@@ -316,7 +405,7 @@ addEventListener('keydown',async e=>{
   if(k==='end')go(book.length-1)
   if(k==='r')go(index)
   if(k==='p')setPause(!paused)
-  if(k==='escape')view()
+  if(k==='escape'||k==='0')view()
   if(!e.repeat&&/^[1-5]$/.test(k))$('actions').querySelectorAll('button')[Number(k)-1]?.click()
 })
 function caption(entry,t){
@@ -337,7 +426,7 @@ function tick(now=0){
     if(!checkpoints[entry.id]&&index<book.length-1){go(nextIndex(),'auto');requestAnimationFrame(tick);return}
     transport()
   }
-  document.querySelector('h1').hidden=entry.chapter<5||entry.chapter===7||entry.id==='lights'
+  document.querySelector('h1').hidden=running&&(entry.chapter<5||entry.chapter===7||entry.id==='lights')
   if(entry.id==='effort')syncInputs()
   if(entry.id==='benchmark')costs(t,entry)
   if(entry.id==='blind')invite(entry.cues,t)
@@ -360,7 +449,11 @@ try{
   tick()
   openGlobe(muted)
   ready=true
-  startButton.disabled=false
+  startButton.disabled=mutedButton.disabled=false
+  if(dialog.open){
+    shortcuts.get('arrowright').disabled=false
+    shortcuts.get('v').disabled=false
+  }
   soundControls()
 }catch(error){
   $('loading').textContent=`Unable to start: ${error.message}`

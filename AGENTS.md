@@ -20,9 +20,25 @@ The root npm workspace installs Three.js and both simulators. Each app keeps its
 
 After deployment, check the workflow's environment link and run `PREVIEW_URL=https://jfhelin.github.io/a-very-fusion-christmas/ npm test` with the review tools installed. A different deployment or fork needs its own project URL.
 
+## Audience counts
+
+In the shared [GoatCounter dashboard](https://copilot-ledger.goatcounter.com/), select a date range, filter for `a-very-fusion-christmas` and read the **total hits** for the page and events, not the site's visitor total.
+
+| Page or event | What counts |
+| --- | --- |
+| `/a-very-fusion-christmas` | The official story page opens, even if the player fails to load. |
+| `a-very-fusion-christmas/started` | Audio preparation succeeds and playback starts, including muted playback. |
+| `a-very-fusion-christmas/chapter-01-finished` | The last parcel plays through its closing pause. |
+| `a-very-fusion-christmas/chapter-02-finished` | Dispatch plays through its closing pause, on either train. |
+| `a-very-fusion-christmas/finished` | The final scene ends after all 24 main scenes have played through. The optional replay’s goal can replace the stadium finish. |
+
+Each count is attempted once per page load, not once per person. Reloads count again. Chapters are independent: jumping to Dispatch and watching it all can count for chapter 02, not chapter 01. Each required scene must reach its timed end, including at the four stops. Skips don’t count; you can replay missed scenes and finish again. Playback measures progress, not attention. Blockers, offline use or disabled JavaScript can cause undercounts.
+
+Only the top-level [published story](https://jfhelin.github.io/a-very-fusion-christmas/) sends [cookieless counts](https://www.goatcounter.com/help/pixel). Local builds, forks, embedded apps, Presenter notes and automated reviews are excluded. No third-party script, storage or identifier is used for counting. The requests send fixed paths and an event flag, never the referring URL, page parameters, votes, route, camera movement or simulator activity. Like any web request, they expose network metadata such as IP address and browser headers to [GoatCounter](https://www.goatcounter.com/help/privacy). Playback never waits for a response.
+
 ## Production and tests
 
-Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, the score uses Chromium's OfflineAudioContext, and FFmpeg masters the WAVs. These dependencies never ship in the site.
+Install the separate toolchain once with `npm run tools`. This installs the locked review/audio dependencies and Playwright Chromium. `npm run voice` also needs Bash, curl and `shasum`; its first run downloads the pinned Kokoro model (about 310 MiB) from Hugging Face and checks SHA-256 hashes. Inference uses the CPU, Chromium renders the timed effects, and FFmpeg masters the WAVs. These dependencies never ship in the site. The player generates the music live, separately from the voice and effects.
 
 `npm run voice -- --check` regenerates into ignored `output/` without modifying `audio/`. It checks timings and the ten standalone WAVs exactly. For `story.wav` and `detour.wav`, it reports one-step 16-bit rounding differences in synthesized samples and fails on larger changes. Different CPU, browser or FFmpeg builds can produce different results. Keep the committed masters for exact playback. `npm run voice` **without** `--check` replaces them.
 
@@ -33,9 +49,15 @@ npm run test:apps             # independent of the server; both Vitest suites
 npm test -- --audience        # built site, intercepted counts; no server or live analytics traffic
 npm test                      # desktop and touch portrait, full-size apps, results and Presenter
 npm test -- --stops           # all four decisions, including narrow phones
+npm test -- --menu            # player commands, dismissal and shortcuts on desktop and touch
 npm test -- --sound-check     # autoplay allowed/blocked, muted and audible
+npm test -- --score-check     # rendered continuity, Silver Cling on both routes, skips and the ending
+npm test -- --music           # output/music.mp4: desk stop, tunnel, stadium, blind trial and bill
+npm test -- --silver          # output/silver.mp4: stereo excerpts from one no-wait performance
 npm test -- --cc-layout       # stable buttons and captions across sizes
 npm test -- --transport       # pause, camera input, reduced motion
+npm test -- --tilt            # phone permissions, opt-out and two-axis camera frames in both orientations
+npm test -- --dial            # effort lever travel, hero and decision views at all three stops
 npm test -- --sheets          # desktop/portrait review plus contact sheets in output/
 npm test -- --watch           # real-time run through all 24 automatic landings
 ```
@@ -47,5 +69,6 @@ To refresh the README preview, run `npm test -- --readme` against the current lo
 ## Playback invariants
 
 - The Web Audio clock drives both picture and speech. Pause stops both. Mute shows captions and unmute rejoins the current line. Blocked autoplay must never block Play. Dragging or exploring must not change the playback mode.
+- Never seek or restart the music when changing the narration. Keep the globe's musical position on Play, the sign turns clear of music and the final chord free to decay.
 - `task` waits for Fast, Advanced or Next (Fast). `effort` waits for Next on the live diagram. `blind` requires a vote even via keyboard and Presenter; testing an app never votes. `benchmark` waits for Next even after the details dialog closes. Keep music alive at all four stops.
 - Don't split the tunnel-to-stadium passage or the names-to-bill transition. Keep the blind reveal, dated leaderboard snapshot and production-cost gag separate. Use the existing review shots as evidence, not a substitute for looking at the rendered frames.
