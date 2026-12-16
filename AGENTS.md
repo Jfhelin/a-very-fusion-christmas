@@ -26,7 +26,7 @@ Open the [local trial](http://127.0.0.1:8250/a-very-fusion-christmas/?window=1).
 
 On a supported phone, hold it upright and tap **Motion** to opt in. Only that tap can ask for permission. The camera uses device orientation for parallax, not a camera feed or physical position tracking. A full turn keeps the same framing and tilt reference, even as the browser switches layouts. Near flat, the last reliable roll is held. Tap Motion again or move a slider to return to manual control. Reduced motion keeps automatic movement off. The trial sends no audience counts. A phone needs its own secure browser context (normally HTTPS); the Mac’s loopback address is not a phone link.
 
-The sliders only appear before Play. On phones they fade after three seconds; tap the globe without dragging to bring them back. On desktop they dim until you hover, drag or focus a slider with the keyboard.
+The sliders only appear before Play. On phones they fade after three seconds; tap the globe without dragging to bring them back. On desktop, look in the lower left. The sliders brighten when you hover, drag or focus one with the keyboard.
 
 ## Audience counts
 
