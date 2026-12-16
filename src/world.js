@@ -194,6 +194,53 @@ function parcel(g,x,y,z,s,c=red) {
   for(const a of [0,pi/2]) box(g,gold,x,y+s*.48,z,s*.14,s*.97,s*1.06,0,a,'brass')
   for(const side of [-1,1]) part(g,'ring',gold,x+side*s*.14,y+s*1.06,z,s*.155,s*.095,s*.2,0,0,side*.48,'brass')
 }
+export function football(g,x,y,z,r){
+  const b=group(g,x,y,z)
+  b.scale.setScalar(r)
+  const skin=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshStandardMaterial({color:0xfff7e2,roughness:.51}))
+  b.add(skin)
+  const face=new T.CircleGeometry(.305,5)
+  const mat=new T.MeshStandardMaterial({color:iron})
+  const dir=new T.IcosahedronGeometry(1).attributes.position
+  const used=new Set()
+  for(let i=0;i<dir.count;i++){
+    const p=new T.Vector3().fromBufferAttribute(dir,i)
+    if(used.has(p.toArray().join()))continue
+    used.add(p.toArray().join())
+    const patch=new T.Mesh(face,mat)
+    patch.position.copy(p).multiplyScalar(1.003)
+    patch.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),p)
+    b.add(patch)
+  }
+  return b
+}
+// One hinged miniature throughout the journey. The twin stripes read even at train scale.
+export function simulatorParcel(parent,x,y,z,size){
+  const base=group(parent,x,y,z),lid=group(base,0,.86,-.5)
+  base.scale.setScalar(size)
+  const paper=0x432291,ribbon=0x00e8e1
+  box(base,gold,0,.046,0,1,.09,1)
+  box(lid,paper,0,0,.5,1.065,.145,1.065,0,0,'enamel')
+  box(lid,cream,0,-.073,.5,.87,.016,.87)
+  for(const a of [0,pi/2]){
+    for(const s of [-1,1]){
+      const side=group(base,0,0,0,a+(s<0?pi:0))
+      box(side,paper,0,.424,.462,1,.763,.076,0,0,'enamel')
+      box(side,cream,0,.44,.503,.304,.72,.012)
+      box(side,ribbon,0,.44,.513,.221,.72,.014,0,0,'lit')
+      box(side,gold,0,.774,.505,1,.032,.026)
+    }
+    box(lid,cream,0,.018,.5,.309,.151,1.08,0,a)
+    box(lid,ribbon,0,.023,.5,.223,.156,1.085,0,a,'lit')
+  }
+  for(const s of [-1,1]){
+    part(lid,'ring',ribbon,s*.188,.241,.5,.206,.112,.38,0,0,s*.44,'lit')
+    part(lid,'ring',cream,s*.188,.241,.52,.222,.13,.17,0,0,s*.44)
+  }
+  ball(lid,gold,0,.224,.5,.116,.106,.125,'brass')
+  const leather=football(base,0,.448,0,.38)
+  return {box:base,lid,leather}
+}
 function windowPane(g,x,y,z,w,h) {
   box(g,wood,x,y,z,w+.2,h+.22,.15)
   box(g,0xffaa47,x,y,z+.09,w,h,.06,0,0,'lit')
@@ -537,14 +584,16 @@ for(const s of [-1,1]){
     for(const y of [.825,1.185])ball(wagon,gold,s*.697,y,j*.491,.026)
   }
 }
-parcel(wagon,0,1.06,0,1.23)
+const freightBox=group(wagon)
+freightBox.name='freight'
+parcel(freightBox,0,1.06,0,1.23)
 for(const s of [-1,1]){
   for(let j=-3;j<=3;j++)for(let k=0;k<4;k++){
     if(j===0 || (j+k)%2===0) continue
     const y=1.437+.173*k
     for(const a of [-.785,.785]){
-      box(wagon,gold,j*.158,y,s*.618,.013,.083,.012,a)
-      part(wagon,'box',gold,s*.618,y,j*.158,.012,.083,.013,a)
+      box(freightBox,gold,j*.158,y,s*.618,.013,.083,.012,a)
+      part(freightBox,'box',gold,s*.618,y,j*.158,.012,.083,.013,a)
     }
   }
 }
@@ -621,6 +670,13 @@ for(let i=0;1.26+i*2.12<length;i++)mount(1.26+i*2.12,g=>{
     ball(g,0xffac39,s*.54,.828,-.957,.055,.055,.042,'lit')
   }
   const size=1.04+rand()*.222
+  if(i===1){
+    const car=group(queue)
+    car.position.copy(g.position)
+    car.quaternion.copy(g.quaternion)
+    simulatorParcel(car,0,1.07,0,1.35)
+    return
+  }
   parcel(g,0,1.07,0,size,wrapping[i%wrapping.length])
   if(i%2===0)for(const s of [-1,1])for(const x of [-.312,.312])for(const y of [.216,.493]){
     box(g,cream,s*size*.501,1.07+y,x,.012,.078,.079,.72)

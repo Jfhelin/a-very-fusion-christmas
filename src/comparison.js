@@ -1,6 +1,5 @@
 const demos=document.getElementById('demos')
 const identities=['Claude Sonnet 5.5','Fusion High']
-const prices=[240,141]
 const labels=['A','B']
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 let resizing
@@ -8,21 +7,6 @@ export function invite(cues,t){
   const offset=t-cues[1][0]
   const pulse=offset>0&&offset<1.65?Math.sin(Math.PI*offset/1.65)**2:0
   demos.style.setProperty('--pulse',pulse)
-}
-export function highlightStep(cues,t){
-  const receipts=demos.querySelector('.receipts')
-  const reveal=Math.min(1,Math.max(0,(t-cues[4][0]+.29)/.54))
-  const showing=reveal>0
-  demos.querySelector('ol').hidden=showing
-  demos.firstChild.hidden=showing
-  receipts.hidden=!showing
-  if(showing){
-    receipts.style.transform=`translateY(${(1-reveal)**3*32}px)`
-    receipts.style.opacity=1-(1-reveal)**3
-    return
-  }
-  const active=cues.findLastIndex(([a])=>t>=a)-1
-  demos.querySelectorAll('li').forEach((item,i)=>item.classList.toggle('active',i===active||t>=cues[3][1]))
 }
 
 function element(parent,name,text=''){
@@ -33,31 +17,12 @@ function element(parent,name,text=''){
 }
 export function compare(entry,state,onExpand){
   const {id}=entry
-  const active=['blind','names','credits','sequence'].includes(id)
+  const active=id==='blind'||id==='names'
   demos.hidden=!active
   demos.className=id
-  if(!active||id==='sequence'){
+  if(!active){
     resizing?.disconnect()
     demos.replaceChildren()
-    if(!active)return
-    element(demos,'small','Option B · Fusion High · Cascade in this run')
-    const list=element(demos,'ol')
-    for(const [name,role] of [['GPT-6.1 Sol','First draft'],['GPT-6 Luna','Reviewed · requested changes'],['Claude Opus 5.5','Repairs and final version']]){
-      const step=element(list,'li')
-      element(step,'strong',name)
-      element(step,'span',role)
-    }
-    const receipts=element(demos,'div')
-    receipts.className='receipts'
-    receipts.hidden=true
-    element(receipts,'small','AI credits · this comparison only')
-    for(const [i,group] of ['One model','Sol · Luna · Opus'].entries()){
-      const ticket=element(receipts,'div')
-      element(ticket,'b',group)
-      element(ticket,'h3',identities[i].replace('Claude ',''))
-      element(ticket,'strong',prices[i])
-      element(ticket,'span','credits')
-    }
     return
   }
   if(!demos.querySelector('iframe')){
@@ -134,12 +99,12 @@ export function compare(entry,state,onExpand){
     element(demos,'strong')
   }
   const choice=state.vote?`You picked ${state.vote}. `:''
-  demos.firstChild.textContent=id==='blind'?'Same prompt · two working simulators':id==='names'?`${choice}The two builds`:'AI credits · this comparison only'
-  demos.lastChild.textContent=id==='credits'?'B used 99 fewer AI credits (41.25% less).':id==='names'&&state.vote?'Your choice stands.':''
+  demos.firstChild.textContent=id==='blind'?'Same prompt · two working simulators':`${choice}The two builds`
+  demos.lastChild.textContent=id==='names'&&state.vote?'Your choice stands.':''
   demos.querySelectorAll('article').forEach((panel,i)=>{
     panel.className=state.vote===labels[i]?'picked':''
     const button=panel.querySelector('button')
-    button.textContent=id==='blind'?`Try ${labels[i]} full size`:`${labels[i]}   /   ${identities[i]}`+(id==='credits'?` · ${prices[i]}`:'')
+    button.textContent=id==='blind'?`Try ${labels[i]} full size`:`${labels[i]}   /   ${identities[i]}`
     panel.querySelector('iframe').tabIndex=-1
   })
 }

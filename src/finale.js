@@ -1,16 +1,16 @@
 import * as T from 'three'
-import {group,part,box,ball,post,bulb,light,bake,station,lever,engine,wagon,snow,halo,pi,rand,red,gold,wood,ice,pine,trim,cream} from './world.js'
+import {group,part,box,ball,post,bulb,light,bake,simulatorParcel,engine,wagon,wheels,snow,halo,pi,rand,red,gold,wood,ice,pine,trim,cream} from './world.js'
 import {mountains} from './finish.js'
-import {ease,mix,set,fir} from './miniatures.js'
+import {ease,mix,set} from './miniatures.js'
 import {globe} from './opening.js'
 import {scores} from './season.js'
-import {costHold,flips} from './sound.js'
+import {costHold,flips,sipTail} from './sound.js'
 
-function winter(){
+function winter(rise=2.39){
   const setpiece=set(0x172f65,false)
   setpiece.fog=new T.FogExp2(0x254886,.013)
   const ridge=mountains(rand)
-  ridge.scale.set(2.38,2.39,2.38)
+  ridge.scale.set(2.38,rise,2.38)
   setpiece.add(ridge)
   return setpiece
 }
@@ -127,11 +127,13 @@ for(const x of [-3.91,0,3.91]){
 for(const s of [-1,1])part(hamlet,'fir',0xffffff,s*6.6,0,1,4.21,4.21,4.21,0,s,0,'needles')
 bake(valley)
 
-const hill=winter()
+const hill=winter(1.62)
+hill.fog.density=.01
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const fall=snow.clone()
 hill.add(fall)
-const height=(x,z)=>.01+Math.max(0,-z-3.3)*.704*Math.exp(-x*x/880)-1.78*ease(z,6.09,6.64)
+const height=(x,z)=>Math.max(0,-z-3.3)*.561*Math.exp(-x*x/1220)*(1-.7*ease(-z,13,32))-
+  3.42*ease(z,3.35,5.2)+1.3*ease(z,7,14)
 const ground=new T.PlaneGeometry(90,80,128,110)
 ground.rotateX(-pi/2)
 const p=ground.attributes.position
@@ -140,34 +142,108 @@ for(let i=0;i<p.count;i++){
   p.setY(i,height(x,z)+(.12*Math.sin(x*2+z)+.21*rand())*ease(-z,2,7))
 }
 ground.computeVertexNormals()
-hill.add(new T.Mesh(ground,new T.MeshStandardMaterial({color:0xb9cfeb})))
-for(let i=0;i<245;i++){
-  const x=rand()*50-25,z=-rand()*30
-  if(Math.abs(x)<11&&z>-12.8&&z<-5)continue
-  const h=1.17+rand()*3.42,y=height(x,z)-.34
-  part(hill,'woodland',ice,x,y,z,h,h,h,0,rand()*pi,0,'needles')
-  for(let j=0;j<11;j++){
-    const r=h*(.228-j*.013)
-    ball(hill,0xffb636,x+r*Math.sin(j*1.96),y+h*(.16+j*.061),z+r*Math.cos(j*1.96),.042,.042,.042,'lit')
+hill.add(new T.Mesh(ground,new T.MeshStandardMaterial({color:0x91abd7})))
+
+const panes=group(hill),roofs=[],hillside=[]
+const shadowMap=new T.MeshBasicMaterial({map:halo,color:0x15182a,transparent:true,depthWrite:false,opacity:.87})
+const patch=new T.PlaneGeometry(1,1)
+function shadow(x,y,z,w){
+  const shade=new T.Mesh(patch,shadowMap)
+  shade.position.set(x,y+.026,z)
+  shade.rotation.x=-pi/2
+  shade.scale.set(w,w*.78,1)
+  hill.add(shade)
+}
+function cottage(x,z,color,h){
+  const y=height(x,z+1.2)
+  if(!y)shadow(x,y,z+1.02,5.8)
+  box(hill,color,x,y+h/2,z,2.82,h,2.42)
+  box(hill,wood,x,y+.8,z+1.24,.68,1.64,.16)
+  ball(hill,gold,x+.21,y+.8,z+1.36,.063)
+  for(let j=0;j<9;j++)box(hill,color,x,y+h+.11*j,z,2.82-j*.306,.14,2.42)
+  box(hill,trim,x-.94,y+h+.67,z-.61,.45,1.55,.51)
+  box(hill,ice,x-.94,y+h+1.45,z-.61,.58,.147,.64)
+  box(hill,wood,x,y+h-.04,z+1.26,2.91,.14,.16)
+  box(hill,wood,x,y+h+.42,z+1.27,.11,.91,.15)
+  box(hill,trim,x,y+1.69,z+1.36,.91,.126,.36)
+  for(const s of [-1,1]){
+    box(hill,wood,x+s*1.34,y+h*.5,z+1.2,.16,h,.22)
+    box(hill,wood,x+s*.79,y+h+.43,z,2.06,.21,3.05,-s*.59)
+    box(hill,ice,x+s*.79,y+h+.61,z,2.08,.22,3.14,-s*.59)
+    for(let j=0;j<8;j++){
+      const cx=x+s*(.1+j*.2),cy=y+h+.87-j*.134
+      roofs.push([cx,cy,z+1.57,.82])
+      ball(hill,ice,cx,cy+.24,z+1.55,.132,.084+.07*rand(),.107)
+    }
+    const cx=x+s*.9,cy=y+h*.52
+    box(hill,wood,cx,cy,z+1.23,.94,1.21,.16)
+    box(panes,0xffaf52,cx,cy,z+1.33,.77,1.01,.065,0,0,'lit')
+    box(hill,trim,cx,cy,z+1.38,.8,.062,.064)
+    box(hill,trim,cx,cy,z+1.38,.061,1.02,.064)
+    box(hill,ice,cx,cy-.595,z+1.36,1.04,.113,.32)
+    roofs.push([cx,cy,z+1.75,3.22,0]) // Only a halo; the glass is already luminous.
   }
 }
-const home=station.clone()
-home.position.set(-4.76,0,.99)
-home.rotation.y=.26
-hill.add(home)
-const handle=home.children[station.children.indexOf(lever)]
+for(const s of [-1,1]){
+  cottage(3.84*s,-.14,s<0?red:pine,2.66)
+  cottage(8.1*s,-1.65,s<0?pine:trim,2.32)
+  cottage(2.11*s,-6.45,s<0?trim:red,2.23)
+  cottage(6.24*s,-7.61,s<0?pine:trim,2.57)
+  cottage(10.39*s,-6.8,s<0?trim:red,2.1)
+  cottage(14.61*s,-4.8,pine,2.62)
+}
+function tree(x,z,h,lamps){
+  const y=height(x,z)-.11*h
+  if(z>0)shadow(x,height(x,z),z,h*.88)
+  part(hill,h>5?'fir':'woodland',ice,x,y,z,h,h,h,0,rand()*pi,0,'needles')
+  part(hill,'cone',pine,x,y+.54*h,z,.18*h,.94*h,.18*h)
+  if(!lamps)return
+  const count=Math.ceil(h*11)
+  for(let i=0;i<count;i++){
+    const k=i/count,r=h*(.255-.21*k),a=k*31
+    lamps.push([x+r*Math.sin(a),y+h*(.15+.805*k),z+r*Math.cos(a),.34+h*.055])
+  }
+}
+for(let i=0;i<220;i++){
+  const x=rand()*56-28,z=-rand()*24-4
+  if(Math.abs(x)<12&&z>-10)continue
+  const h=1.78+rand()*3.91
+  if(Math.abs(x)<13&&height(x,z)+h>9.14)continue
+  tree(x,z,h,hillside)
+}
+for(const s of [-1,1]){
+  tree(s*6.27,1.77,5.29,hillside)
+  tree(s*10.57,2.27,7.71,hillside)
+  tree(s*6.21,9.69,5.72)
+  tree(s*4.31,12.17,3.41)
+  tree(s*3.24,14.91,2.78)
+  tree(s*1.88,16.29,1.76)
+}
+tree(0,.75,5.26,roofs)
+for(let i=0;i<5;i++)box(hill,cream,0,4.79,.75,.72,.082,.11,i*pi/5,0,'lit')
+
 const locomotive=engine.clone(),carriage=wagon.clone()
+carriage.getObjectByName('freight').visible=false
+simulatorParcel(carriage,0,1.06,0,1.34).box.rotation.y=pi/2
 for(const car of [locomotive,carriage]){
   hill.add(car)
-  car.rotation.y=pi/2
+  car.rotation.y=-pi/2
 }
-for(let i=-48;i<=48;i++){
+const rolling=wheels.map(w=>(w.parent===engine?locomotive:carriage).children[w.parent.children.indexOf(w)])
+const travel=t=>.58*Math.max(0,t-6.37)**2
+const smoke=Array.from({length:8},()=>{
+  const puff=new T.Sprite(new T.SpriteMaterial({map:halo,color:0xfff8ee,transparent:true,depthWrite:false}))
+  hill.add(puff)
+  return puff
+})
+for(let i=-82;i<=82;i++){
   box(hill,wood,i*.336,.064,5.41,.189,.109,1.38)
   if(i%4===0)bulb(hill,i*.336,.225,6.14,.044)
 }
-for(let j=-7;j<=7;j++){
+for(let j=-12;j<=12;j++){
   const x=j*2.37
-  box(hill,wood,x,-1.19,5.58,.51,1.77,1.44)
+  if(Math.abs(j)<6)shadow(x,-3.42,5.95,3.8)
+  box(hill,wood,x,-1.96,5.58,.51,3.39,1.44)
   for(let i=0;i<=12;i++){
     const a=pi*i/12
     box(hill,i%2?wood:trim,x+1.185+1.166*Math.cos(a),-1.56+1.13*Math.sin(a),5.58,.472,.331,1.42,a)
@@ -180,25 +256,12 @@ for(let j=-7;j<=7;j++){
   }
 }
 for(const s of [-1,1]){
-  box(hill,gold,0,.162,5.41+s*.427,33,.092,.086,0,0,'brass')
-  fir(hill,s*8.69,0,4.27,s<0?5.72:7.64)
-  fir(hill,s*10.34,0,-1.42,6.43)
-  for(let i=0;i<3;i++){
-    const x=s*(2.84+3.11*i),z=-4.51-1.14*i,y=height(x,z)
-    box(hill,trim,x,y+1,z,2.69,2.2,2)
-    for(const n of [-1,1]){
-      box(hill,ice,x+n*.77,y+2.44,z,2.02,.28,2.54,-n*.52)
-      box(hill,0xffaa44,x+n*.689,y+1.19,z+1.03,.604,.884,.079,0,0,'lit')
-      box(hill,wood,x+n*.689,y+1.19,z+1.09,.644,.053,.032)
-      for(let j=0;j<7;j++)bulb(hill,x+n*j*.22,y+2.62-j*.124,z+1.301,.04)
-    }
-  }
+  box(hill,gold,0,.162,5.41+s*.427,56,.092,.086,0,0,'brass')
 }
-light(hill,-4,4,4,24,9)
-const marquee=group(hill,0,9.58,-10.2)
-const bulbs=[]
+const glow=light(hill,-4,4,4,0,9)
 // Sample a letter stencil into individual lamps. No text plate faces the camera.
-function lettering(text,width,y,pixels){
+function lettering(text,width,pixels){
+  const letters=[]
   const canvas=document.createElement('canvas')
   canvas.width=pixels
   canvas.height=40
@@ -212,39 +275,53 @@ function lettering(text,width,y,pixels){
   const size=width/pixels
   for(let j=0;j<40;j+=2)for(let i=0;i<pixels;i+=2){
     if(mask[(j*pixels+i)*4+3]<105)continue
-    bulbs.push([(i-pixels/2)*size,y+(20-j)*size,rand()])
+    letters.push([(i-pixels/2)*size,11.74+(20-j)*size,-13.3,size*1.94])
+  }
+  return circuit(letters,x=>.5+x/width,true)
+}
+
+// Keep each circuit reversible: no waiting timers or accumulated animation state.
+function circuit(lamps,order,stencil=false){
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(lamps.flatMap(([x,y,z])=>[x,y,z]),3))
+  geometry.setAttribute('lamp',new T.Float32BufferAttribute(lamps.flatMap(p=>[p[3],p[4]??1]),2))
+  geometry.setAttribute('delay',new T.Float32BufferAttribute(lamps.map(([x,y,z])=>.53*order(x,y,z)+.12*rand()),1))
+  const filaments=new T.ShaderMaterial({
+    uniforms:{on:{value:0},pixels:{value:1},radius:{value:stencil?3.5:1}},
+    transparent:true,depthWrite:stencil,blending:T.AdditiveBlending,
+    vertexShader:`attribute vec2 lamp; attribute float delay; uniform float pixels,on; varying float power,core;
+      void main(){ vec4 view=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*view; gl_PointSize=clamp(lamp.x*pixels/(-view.z),1.,220.);
+        core=lamp.y;
+        power=smoothstep(.0,.35,on-delay); }`,
+    fragmentShader:`varying float power,core; uniform float radius; void main(){
+      float r=length(gl_PointCoord-.5);
+      if(r>.47||power==0.)discard;
+      r/=radius;
+      float beam=.48*exp(-10.*r)+core*2.3*(1.-smoothstep(.046,.093,r));
+      gl_FragColor=vec4(vec3(3.2,1.08,.16)*beam*power,1.);
+    }`
+  })
+  const cloud=new T.Points(geometry,filaments)
+  cloud.onBeforeRender=(renderer,scene,camera)=>{
+    filaments.uniforms.pixels.value=renderer.domElement.height*camera.projectionMatrix.elements[5]*.5
+  }
+  hill.add(cloud)
+  return power=>{
+    cloud.visible=power>0
+    filaments.uniforms.on.value=power
   }
 }
-lettering('GitHub Copilot',20.9,1.97,253)
-lettering('Fusion',15.71,-1.41,136)
-const lamps=new T.BufferGeometry()
-lamps.setAttribute('position',new T.Float32BufferAttribute(bulbs.flatMap(([x,y])=>[x,y,-.46*y]),3))
-lamps.setAttribute('seed',new T.Float32BufferAttribute(bulbs.map(b=>b[2]),1))
-const filaments=new T.ShaderMaterial({
-  uniforms:{on:{value:0},size:{value:1}},
-  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  vertexShader:`attribute float seed; uniform float size,on; varying float power;
-    void main(){ vec4 view=modelViewMatrix*vec4(position,1.);
-      gl_Position=projectionMatrix*view; gl_PointSize=clamp(size/(-view.z),2.,130.);
-      power=smoothstep(.0,.07,on-.03*seed-(position.x+10.6)*.042); }`,
-  fragmentShader:`varying float power; void main(){
-    float r=length(gl_PointCoord-.5);
-    float beam=.6*exp(-12.*r)+1.6*(1.-smoothstep(.095,.16,r));
-    gl_FragColor=vec4(vec3(2.47,.91,.12)*beam*power,1.);
-  }`
-})
-const letters=new T.Points(lamps,filaments)
-letters.onBeforeRender=(renderer,scene,camera)=>{
-  filaments.uniforms.size.value=renderer.getDrawingBufferSize(new T.Vector2()).y*camera.projectionMatrix.elements[5]*.247
-}
-marquee.add(letters)
-for(let j=-10;j<=10;j++){
-  const y=height(j,-12.83)
-  const h=3.8+rand()*2.79
-  part(hill,'woodland',ice,j,y-.51,-12.83,h,h,h,0,rand()*pi,0,'needles')
-  for(let k=0;k<13;k++)ball(hill,0xffb146,j+Math.cos(k)*.68,y+k*.24,-12.33,.034,.034,.034,'lit')
+const village=circuit(roofs,x=>Math.min(1,Math.abs(x)/14))
+const forest=circuit(hillside,(x,y)=>Math.min(1,y/12))
+const marquee=lettering('FUSION',19.32,138)
+for(let i=0;i<220;i++){
+  const x=rand()*68-34,y=rand()*20+11
+  if(y>22||Math.abs(x)>16)ball(hill,ice,x,y,-34,.037,.037,.037,'lit')
 }
 bake(hill)
+const glass=panes.children[0]
+glass.material=glass.material.clone()
 
 export function finale(shot,entry,t,u,state,hint){
   const {eye,at,portrait}=shot
@@ -285,20 +362,32 @@ export function finale(shot,entry,t,u,state,hint){
     }
     return globe(shot,t,true,flip)
   }
-  const pull=ease(t,.64,3.9)
-  handle.rotation.z=mix(.66,-.69,ease(t,.17,.78))
-  filaments.uniforms.on.value=ease(t,1.97,4.41)
-  fall.position.y=-t*.31
-  locomotive.position.set(10.34-u*13.15,0,5.41)
-  carriage.position.set(locomotive.position.x+2.55,0,5.41)
-  const sweep=reducedMotion.matches?1:ease(t,2.58,entry.duration-1.38)
-  const angle=(portrait?-.39:-.52)*(1-sweep)
-  const radius=portrait?Math.max(41.5,18.9/shot.aspect):Math.max(30,36/shot.aspect)
-  const distance=radius*(1+.19*(1-sweep))
-  const aim=mix(5.63,portrait?6.17:5.12,sweep)
-  eye.set(mix(-2.81,distance*Math.sin(angle),pull),mix(2.56,7.96-3.65*sweep,pull),
-    mix(portrait?6.9:5.92,-10.2+distance*Math.cos(angle),pull))
-  at.set(mix(portrait?-3.93:-3.54,0,pull),mix(1.91,aim,pull),mix(3.43,-10.2,pull))
-  shot.focus=eye.distanceTo(at)*(1-.151*pull)
+  const power=ease(t,0,1),level=state.lightLevel??0
+  village(power)
+  forest(Math.min(1,level))
+  marquee(level-1)
+  glass.material.color.setRGB(3.5,1.61,.76).multiplyScalar(.014+power)
+  glow.intensity=28*power
+
+  const still=reducedMotion.matches
+  const sweep=still?1:ease(t,0,entry.duration-sipTail)
+  // On short phones the effort dial sits higher, over the arches of the bridge.
+  const compact=portrait?1-ease(shot.height,540,740):0
+  const distance=portrait?Math.max(22+compact*7,18/shot.aspect-13):Math.max(20,29/shot.aspect-9)
+  eye.set((portrait?2.6:4.2)*(1-sweep),portrait?5.31:4.12,distance+1.62*sweep)
+  at.set(0,portrait?1.16-3.68*compact:3.18,-4)
+  shot.focus=eye.z
+  fall.position.y=still?0:-t*.31
+  const run=travel(t)
+  locomotive.position.set(1.63+run,0,5.41)
+  carriage.position.set(locomotive.position.x-2.55,0,5.41)
+  for(const wheel of rolling)wheel.rotation.x=-run/.242
+  smoke.forEach((puff,i)=>{
+    const life=(t*.68+i/smoke.length)%1
+    puff.visible=!still
+    puff.position.set(2.49+travel(t-life/.68)-.92*life,2.08+2.13*life,5.41)
+    puff.material.opacity=.47*(1-life)
+    puff.scale.setScalar(.34+life*1.92)
+  })
   return hill
 }

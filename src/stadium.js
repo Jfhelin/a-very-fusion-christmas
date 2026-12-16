@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {group,part,box,ball,post,bulb,light,bake,rand,pi,wood,trim,teal,red,gold,pine,ice,cream,iron,engine,wagon,snow,halo} from './world.js'
+import {group,part,box,ball,post,bulb,light,bake,rand,pi,wood,trim,teal,red,gold,pine,ice,cream,iron,engine,wagon,snow,halo,simulatorParcel} from './world.js'
 import {mix,ease,set,football,sign} from './miniatures.js'
 import {mountains} from './finish.js'
 
@@ -126,6 +126,8 @@ for(const s of [-1,1]){
   box(bridge,gold,0,.072,s*.334,45,.061,.078)
 }
 const coaches=[engine.clone(),wagon.clone(),wagon.clone(),wagon.clone()]
+coaches[1].getObjectByName('freight').visible=false
+simulatorParcel(coaches[1],0,1.06,0,1.33)
 coaches.forEach(car=>{
   bridge.add(car)
   car.scale.setScalar(.79)
@@ -233,6 +235,12 @@ export function match(shot,entry,t,u,state,hint){
     const rise=bridge?ease(t,0,3.7):1,dive=bridge?0:1
     eye.set(mix(-7.9,3.21,rise),mix(5.3,15.44,rise)+9*dive,portrait?45-14*dive:30.1-13.52*dive)
     at.set(0,2.24-2*dive,0)
+    if(bridge){
+      const arrival=1-ease(t,.32,2.88)
+      const car=coaches[1].getWorldPosition(new T.Vector3())
+      at.lerp(car.clone().add(new T.Vector3(0,1.28,0)),arrival)
+      eye.lerp(car.add(new T.Vector3(1.34,2.49,portrait?6.9:5.88)),arrival)
+    }
     if(bridge&&t>1.67)hint('One pass. One chance.','','Boxing Day · illustrative miniature')
     if(!bridge)hint(heat.visible?'Heatmap':'Formations',heat.visible?'Where the red team plays most often.':'Red and blue · eleven a side.','Boxing Day · illustrative miniature')
   }

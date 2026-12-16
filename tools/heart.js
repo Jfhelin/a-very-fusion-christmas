@@ -4,7 +4,7 @@ import {resolve} from 'node:path'
 import {env} from '@huggingface/transformers'
 import {KokoroTTS} from 'kokoro-js'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
-import {ending,story,tracks} from '../src/book.js'
+import {ending,story,tracks,secondBill} from '../src/book.js'
 import {lines as opening} from './lines.js'
 import {take,elves} from '../src/takes.js'
 import {heartA,pickup,reveal,tunnelBed} from './tunnel.js'
@@ -17,7 +17,7 @@ const model=await KokoroTTS.from_pretrained(resolve('output/model'),{dtype:'fp32
 const rate=24000
 const timings={}
 const alternate='Let’s try the advanced model.'
-for(const {id,lines,tail} of [{id:'heart',lines:opening,tail:1.1},{id:'advanced',lines:[[alternate,.3]],tail:0},...ending]){
+for(const {id,lines,tail} of [{id:'heart',lines:opening,tail:1.1},{id:'advanced',lines:[[alternate,.3]],tail:0},...ending,secondBill]){
   const original=['heart','advanced','pass','goal','blind','season','benchmark'].includes(id)
   const timing=await generate(`output/${id}.wav`,lines,original)
   timings[id]={duration:timing.duration+tail,cues:timing.cues}
@@ -47,7 +47,7 @@ const rests={
   who:.6,fastest:.6,experienced:1.3,check:.9,one:.9,elves:1.8,
   advanced:.5,send:.7,sim:.8,alone:.5,second:.5,
   classify:.9,rules:.8,effort:.8,route:1.1,
-  cascade:.7,accept:.4,repair:.6,critique:.8,author:.4,back:1.1
+  cascade:.7,accept:1.6,repair:.6,critique:.8,author:.4,back:1.1
 }
 const voice=new Float32Array(original.length+Math.round(Object.values(rests).reduce((a,b)=>a+b,0)*rate))
 let cursor=0,added=0
@@ -104,7 +104,7 @@ try{
   timings.tunnel.cues=[[3.2-tunnelStart,5.8023-tunnelStart]]
   timings.tunnel.marks.tunnel=timings.tunnel.cues[0][0]
   timings.tunnel.lines=[[heartA[0]]]
-  // Do not let loudness normalization ride up the cup sound or compress "Wait".
+  // Do not let loudness normalization ride up the crowd or compress "Wait".
   const normalize='loudnorm=I=-18:TP=-2:LRA=10'
   const master=`asplit[body][end];[body]${normalize},aresample=48000,atrim=end_sample=${intro*2}[a];`+
     `[end]atrim=start_sample=${intro},asetpts=PTS-STARTPTS,volume=.9,aresample=48000[b];[a][b]concat=n=2:v=0:a=1`
@@ -145,7 +145,7 @@ function sameMix(a,b,file){
 }
 
 function spaceChapters(mastered){
-  // Land the fourth breath on the lowered cup, never on the tunnel iris.
+  // Land the fourth breath on Santa's reaction, never on the tunnel iris.
   const breath=1.2,rate=48000,extra=Math.round(rate*breath)
   const seams=['parcel','choices','effort','cocoa','stadium']
   const spaced=new Float32Array(mastered.length+seams.length*extra)

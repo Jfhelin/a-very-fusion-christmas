@@ -19,7 +19,7 @@ export async function pickup(model,voiceName,bed,[title,phrases,,start=3.2,speed
   return track
 }
 
-// Preserve the cocoa, train and cheer across the stadium reveal.
+// The first distant cheer interrupts Santa before the cup reaches his lips.
 export async function tunnelBed(page,sound,effects,stadium){
   const seconds=stadium?reveal+stadium.duration:12
   const bridge=await page.evaluate(async({rate,seconds,reveal,sound,stadium})=>{
@@ -37,7 +37,7 @@ export async function tunnelBed(page,sound,effects,stadium){
       stands.gain.setTargetAtTime(.14,reveal+goal-.12,.035)
       stands.gain.setTargetAtTime(.47,reveal+finish+.15,.23)
     }
-    for(const t of [.52,3.53])stageSound(stands,{id:'tunnel'},t)
+    for(const t of [-3.04,.52,3.53])stageSound(stands,{id:'tunnel'},t)
     stageSound(stands,{id:'stadium'},reveal)
     return Array.from((await ctx.startRendering()).getChannelData(0))
   },{rate,seconds,reveal,sound,stadium})

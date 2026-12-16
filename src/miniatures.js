@@ -43,48 +43,41 @@ export function fir(g,x,y,z,h){
   }
   for(let i=0;i<5;i++)box(g,0xffc24c,x,y+h,z,.051*h,.011*h,.013*h,i*pi/5,0,'lit')
 }
-export function football(g,x,y,z,r){
-  const b=group(g,x,y,z)
-  b.scale.setScalar(r)
-  const skin=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshStandardMaterial({color:0xfff7e2,roughness:.51}))
-  b.add(skin)
-  const face=new T.CircleGeometry(.305,5)
-  const mat=new T.MeshStandardMaterial({color:iron})
-  const dir=new T.IcosahedronGeometry(1).attributes.position
-  const used=new Set()
-  for(let i=0;i<dir.count;i++){
-    const p=new T.Vector3().fromBufferAttribute(dir,i)
-    if(used.has(p.toArray().join()))continue
-    used.add(p.toArray().join())
-    const patch=new T.Mesh(face,mat)
-    patch.position.copy(p).multiplyScalar(1.003)
-    patch.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),p)
-    b.add(patch)
-  }
-  return b
-}
-export function elf(g,x,y,z,hat=pine){
+export {football} from './world.js'
+export function elf(g,x,y,z,hat=pine,rig){
   const e=group(g,x,y,z)
+  let head=e
+  if(rig){
+    rig.head=group(e,0,1.12,0)
+    head=group(rig.head,0,-1.12,0)
+  }
   ball(e,pine,0,.74,0,.37,.51,.31)
-  ball(e,0xf9ab71,0,1.44,0,.414,.412,.37)
+  ball(head,0xf9ab71,0,1.44,0,.414,.412,.37)
   post(e,red,0,1.086,0,.352,.128)
   post(e,wood,0,.61,0,.359,.107)
   box(e,gold,0,.61,.361,.161,.12,.036)
   for(const s of [-1,1]){
-    ball(e,0xffad66,s*.394,1.48,0,.104,.137,.068)
-    ball(e,iron,s*.149,1.491,.344,.038,.054,.026)
-    ball(e,cream,s*.159,1.506,.367,.011)
-    ball(e,0xef805b,s*.23,1.367,.292,.087,.067,.045)
+    ball(head,0xffad66,s*.394,1.48,0,.104,.137,.068)
+    ball(head,iron,s*.149,1.491,.344,.038,.054,.026)
+    ball(head,cream,s*.159,1.506,.367,.011)
+    ball(head,0xef805b,s*.23,1.367,.292,.087,.067,.045)
     post(e,red,s*.174,.276,0,.084,.38)
     ball(e,wood,s*.174,.104,.081,.124,.108,.199)
-    post(e,pine,s*.357,.87,.128,.129,.424,.84,s*.28)
-    ball(e,0xffc38a,s*.352,.836,.331,.122)
+    if(rig&&s===1){
+      rig.arm=group(e,.352,.951,0)
+      post(rig.arm,pine,0,0,.22,.129,.44,pi/2)
+      post(rig.arm,cream,0,0,.42,.141,.087,pi/2)
+      ball(rig.arm,0xffc38a,0,0,.54,.137)
+    }else{
+      post(e,pine,s*.357,.87,.128,.129,.424,.84,s*.28)
+      ball(e,0xffc38a,s*.352,.836,.331,.122)
+    }
   }
-  ball(e,0xffae70,0,1.411,.382,.076)
-  ball(e,wood,0,1.297,.349,.07,.027,.018)
-  part(e,'cone',hat,-.127,2.016,0,.471,.91,.466,0,0,.32)
-  post(e,hat===pine?0x367a53:cream,0,1.731,0,.435,.135)
-  ball(e,gold,-.282,2.45,0,.107)
+  ball(head,0xffae70,0,1.411,.382,.076)
+  ball(head,wood,0,1.297,.349,.07,.027,.018)
+  part(head,'cone',hat,-.127,2.016,0,.471,.91,.466,0,0,.32)
+  post(head,hat===pine?0x367a53:cream,0,1.731,0,.435,.135)
+  ball(head,gold,-.282,2.45,0,.107)
   return e
 }
 export function woodPanel(g,w,h,z){

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
 import sharp from 'sharp'
 import {book} from '../src/book.js'
+import {reactions} from '../src/takes.js'
 
 const times=JSON.parse(readFileSync('audio/times.json'))
 for(const dir of ['desktop','portrait'])mkdirSync(`output/${dir}`,{recursive:true})
@@ -26,18 +27,20 @@ const captions=process.argv.includes('--captions')
 const season=process.argv.includes('--season')
 const highlights=process.argv.includes('--highlights')
 const silver=process.argv.includes('--silver')
+const directorsCut=process.argv.includes('--cut')
 const music=process.argv.includes('--music')
-const clip=silver||music||soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
+const clip=directorsCut||silver||music||soundDemo||captions||opening||later||decision||spacing||controls||lights||trial||bridge||desk||receipts||finale||ending||season||highlights||process.argv.includes('--clip')
 const tour=book.filter(b=>!['pass','goal'].includes(b.id))
 const url=process.env.PREVIEW_URL??'http://127.0.0.1:8250/a-very-fusion-christmas/'
 const soundCheck=process.argv.includes('--sound-check')
-const browser=await chromium.launch(soundCheck?{args:['--autoplay-policy=no-user-gesture-required']}:{})
+const browser=await chromium.launch(soundCheck?{args:['--autoplay-policy=no-user-gesture-required']}:
+  directorsCut?{args:['--enable-gpu']}:{})
 const turn=times.holiday.cues.at(-2)[1]
 async function sheets(dir,mobile){
   const first=['globe-0.0','parcel-3.5','parcel-6.8','parcel-9.6','parcel-12.6','parcel-15.4','parcel-20.9','models',
     'elf-5.6','choices-8.6','under-2.2','under-6.3','gauges-9.0','gauges-18.9','gauges-29.2','effort-1.9',
     'effort-5.8','diagram','single-3.5','cascade-9.3','critique-7.9','switches-6.7','cocoa-4.6','tunnel-3.8']
-  const last=['stadium-1.2','stadium-5.6','stadium-8.5','orbit','vote','names','credits','sequence-9.1',
+  const last=['stadium-1.2','stadium-5.6','stadium-8.5','orbit','vote','names','credits-12.8','sequence-9.1',
     'season-2.5','season-7.1','leaderboards','sources','lights-6.2','holiday-12.3',`holiday-${(turn+2).toFixed(1)}`,`holiday-${(times.holiday.duration-.1).toFixed(1)}`]
   for(const [name,frames] of [['first',first],['second',last]]){
     const width=mobile?211:360,height=mobile?457:203,cols=mobile&&name==='first'?6:4
@@ -68,8 +71,9 @@ const fps=24
 const shots={
   globe:[0,3.72,5.6],parcel:[.1,.6,1.4,2.1,2.6,3.5,5.1,6.8,8.2,8.5,8.8,9.6,10.8,11.1,11.6,12.6,13.8,15.4,18.2,20.9,22.2,24.6],task:[2,8.5,11],dispatch:[2.5,4.1,4.9],
   elf:[5.6,16.7],choices:[5.2,8.6],under:[2.2,4.2,4.6,6.3],gauges:[4.2,6,9,13,15,18.9,21,24.3,27.2,29.2,31],
-  effort:[1.9,5.8,12.9],single:[1.1,3.5],cascade:[3.7,5.9,9.3],critique:[1,3.9,6.2,7.9,10.5],
-  switches:[1,3.4,5,6.7],cocoa:[0,.3,1.4,2.2,3.2,4,4.6,5.2,6,6.28],tunnel:[.4,3.8,5.4],stadium:[1.2,2.9,4.6,5.6,6.6,7.2,8.5],sequence:[4.8,9.1,14.1,16.5,18.9,22.3]
+  effort:[1.9,5.8,12.9],single:[1.1,3.5],cascade:[.6,2.8,3.7,4.1,5.2,5.9,7.3,9.3,11.8],critique:[1,3.9,6.2,7.9,10.5],
+  switches:[1,3.4,5,6.7],cocoa:[0,.3,1.4,2.2,3.2,3.5,3.9,4.6,5.2,6.28],tunnel:[.4,1.6,3.8,5.4],stadium:[.32,1.2,2.9,4.6,5.6,6.6,7.2,8.5],
+  credits:[1,5.9,7.8,9.7,12.8],sequence:[1,4.8,9.1,14.1,16.5,18.9,21.7]
 }
 const durationOf=id=>times[id].duration+(times[id].breath??0)
 const storyEnd=times.stadium.offset+durationOf('stadium')
@@ -80,7 +84,12 @@ const traceStart=times.sequence.cues[3][0]-.26
 const trialHold=6
 const tail=(id,start)=>[id,start,durationOf(id)-start]
 const one=times.parcel.marks.one-.52
-const excerpts=silver?[whole('globe'),['parcel',one,times.parcel.marks.presents-.14-one],whole('dispatch'),whole('lights')]:
+const excerpts=directorsCut?[
+  ['parcel',one,22.44-one],tail('effort',times.effort.marks.steps-.06),whole('cascade'),
+  ['cocoa',0,times.stadium.offset-times.cocoa.offset+3.35],['blind',9.91,4.21],whole('names'),
+  ['credits',0,times.credits.cues[0][1]+.48],whole('credits-b'),['sequence',0,times.sequence.cues[3][1]+.54],
+  whole('lights'),whole('holiday')]:
+  silver?[whole('globe'),['parcel',one,times.parcel.marks.presents-.14-one],whole('dispatch'),whole('lights')]:
   music?[tail('effort',times.effort.marks.steps-.1),['exploreDesk',0,5],whole('single'),
   throughStadium('cocoa'),['blind',0,times.blind.cues[0][1]+.18],tail('names',times.names.cues[1][0]-.2),['credits',0,times.credits.cues[0][1]+.28]]:
   captions?[whole('task'),['chooseModel',0,2]]:opening?[whole('globe'),whole('parcel')]:decision?[tail('effort',times.effort.marks.steps-.2),['exploreDesk',0,6],whole('single')]:
@@ -98,13 +107,14 @@ const excerpts=silver?[whole('globe'),['parcel',one,times.parcel.marks.presents-
   [whole('stadium'),['blind',0,times.blind.cues[0][1]+.18],...league,whole('lights'),whole('holiday')]:
   [throughStadium('story')]
 Object.assign(shots,{season:[.79,1.33,2.55,3.8,4.4,5.61,7.1,8.4],benchmark:[.84,3.1,5.8,7.22,8.25],
-  lights:[0,1.5,2.3,3,3.9,4.5,5.4,6.2,7.5,9,10.4,12.6],holiday:[.1,4,7,10,12.3,...[-2.2,-1.5,-1,-.3,.6,1.3,1.6,2,2.8,3.6,4.4,4.95,5.4,6.9,7.6].map(delta=>turn+delta),times.holiday.duration-.1]})
+  lights:[0,1.5,2.3,3,3.9,4.5,5.4,6.2,7.5,9,10.4,12.6,13.1,14.2,14.9,16.7],holiday:[.1,4,7,10,12.3,...[-2.2,-1.5,-1,-.3,.6,1.3,1.6,2,2.8,3.6,4.4,4.95,5.4,6.9,7.6].map(delta=>turn+delta),times.holiday.duration-.1]})
 async function controlledClock(page,permission='granted'){
   await page.addInitScript(permission=>{
     if(window.top!==window)return
     const start=AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start=function(when,offset,duration){
       if(this.buffer?.duration>120)window.mixLimit=offset+duration
+      if(this.buffer?.duration>10)window.lastVoice=this.buffer.duration
       return start.apply(this,arguments)
     }
     let time=0,wall=0,stopped=false,frames=[]
@@ -899,11 +909,11 @@ async function workshopStop(page,press,step,dir,id){
     await press(`#actions button:nth-child(${button})`)
     await step(1)
     const labels=await page.locator('#labels span').allTextContents()
-    assert(labels[0].startsWith(task))
+    assert.equal(labels[0],task==='Simulator'?'Football simulator':'Rename + docs')
     assert.equal(labels[1],`Effort: ${level}`)
     assert.deepEqual(await page.locator('#actions [aria-pressed=true]').allTextContents(),[task,level])
     if(button===1)assert.match(labels[3],/Single/)
-    if(button===4)assert.match(labels[3],/Critique/)
+    if(button===4)assert.equal(labels[3],'In this run\nCascade')
     assert.equal(await page.textContent('#checkpoint'),cue)
     if(button===1)await page.screenshot({path:`output/${dir}/diagram-rename.jpg`,quality:94})
   }
@@ -999,7 +1009,16 @@ async function stops(mobile,viewport){
   assert.match(await page.textContent('#demos'),mobile?/You picked B/:/You picked A/)
   for(const id of ['names','credits','sequence','season']) {
     assert.equal(await page.getAttribute('body','data-shot'),id)
-    await step(durationOf(id)+.001)
+    const duration=durationOf(id==='credits'&&mobile?'credits-b':id)
+    if(id==='credits'){
+      await step(.55)
+      assert.equal(await page.textContent('#caption'),mobile?reactions.B:reactions.A)
+      assert.ok(Math.abs(await page.evaluate(()=>lastVoice)-(duration-2))<.002)
+      await press('#replay')
+      await step(duration-.02)
+      assert.equal(await page.getAttribute('body','data-shot'),id)
+      await step(.03)
+    }else await step(duration+.001)
   }
   await step(3)
   assert.equal(await page.getAttribute('body','data-shot'),'benchmark')
@@ -1041,24 +1060,14 @@ async function review(mobile){
       assert.match(text,/You picked A/)
       assert.doesNotMatch(text,/credit/i)
     }
-    if(id==='credits')assert.match(await page.textContent('#demos'),/240.*141.*99.*41\.25%/)
+    if(id==='credits')assert.match(await page.getAttribute('#stage','aria-label'),/240.*141.*99.*41\.25%/)
     if(id==='stadium')assert(duration>=8&&duration<=10)
-    if(id==='sequence')assert.match(await page.textContent('#demos'),/Cascade.*GPT-6.1 Sol.*GPT-6 Luna.*Reviewed.*Claude Opus 5.5/)
+    if(id==='sequence')assert.match(await page.getAttribute('#stage','aria-label'),/Cascade.*GPT-6.1 Sol.*GPT-6 Luna.*requested changes.*Claude Opus 5.5/)
     if(chapter===7)assert.equal(await page.textContent('#actions'),'Explore leaderboards')
     for(const t of shots[id]??[duration*.71]){
       await step(t-last)
       last=t
-      if(id==='sequence'){
-        if(t<times.sequence.cues[4][0]){
-          assert.equal(await page.locator('#demos .active:visible').count(),t>=times.sequence.cues[3][1]?3:1)
-          assert(!await page.isVisible('.receipts'))
-        }else{
-          assert(!await page.isVisible('#demos ol'))
-          assert.match(await page.innerText('.receipts'),/Sonnet 5\.5\s*240\s*credits.*Sol · Luna · Opus\s*Fusion High\s*141\s*credits/is)
-          const [left,right]=await page.locator('.receipts>div').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()))
-          assert(left.x>=0&&left.top===right.top&&left.right<right.left&&right.right<=page.viewportSize().width)
-        }
-      }
+      if(id==='sequence'||id==='credits')assert(!await page.isVisible('#demos'))
       if(id==='benchmark'&&t>2){
         const data=await page.locator('#benchmark i').evaluateAll(bars=>bars.map(el=>el.getBoundingClientRect().width))
         const prices=[4.13,6.86,15.47,8.75,7.51]
@@ -1196,12 +1205,12 @@ async function review(mobile){
     await step(.05)
     assert.equal(await page.textContent('#actions button:nth-child(4)[aria-pressed=true]'),'High')
     const outputs=await page.locator('#labels .choice span').allTextContents()
-    assert.equal(outputs[0],`Workflow\n${workflow}`)
+    assert.equal(outputs[0],`${task===2?'In this run':'Workflow'}\n${workflow}`)
     assert.match(outputs[1],model)
     await page.screenshot({path:`output/${dir}/cc-${workflow}.jpg`})
   }
   await compareRoutes(1,'Single',/A · medium/)
-  await compareRoutes(2,'Critique',/C · deep draft.*B · high review.*C · deep revision/s)
+  await compareRoutes(2,'Cascade',/Draft.*Judge.*Repair/s)
   await cameraReview(page,press,step,mobile)
   await press('#actions button:last-child')
   assert.equal(await page.textContent('#actions button:last-child[aria-pressed=true]'),'Max')
@@ -1212,7 +1221,7 @@ async function review(mobile){
   assert.match(await page.textContent('#note'),/Accepted/)
   await press('#actions button:last-child')
   await step(9.4)
-  assert.match(await page.textContent('#note'),/Escalated/)
+  assert.match(await page.textContent('#note'),/repair/i)
   await step(times.cascade.duration-9.4+.01)
   await step(.1)
   assert.equal(await page.textContent('#title'),'Critique')
@@ -1341,15 +1350,12 @@ async function review(mobile){
   await page.keyboard.press('p')
   await page.waitForFunction(()=>context.state==='running',null,{polling:50})
   await step(times.names.duration-.99)
-  await step(.2)
-  assert.match(await page.textContent('#demos'),/240.*141/)
+  await step(.55)
+  assert.equal(await page.textContent('#caption'),reactions[pick])
+  assert.match(await page.getAttribute('#stage','aria-label'),/240.*141/)
   await press('#next')
   await step(times.sequence.cues[4][0]+.47)
-  assert.equal(await page.textContent('#caption'),'Three models cost less than one?')
-  await step(2.4)
-  assert.equal(await page.textContent('#caption'),'This time, yes.')
-  await step(2.6)
-  assert.equal(await page.textContent('#caption'),'What matters is how much work each model does, and what that work costs.')
+  assert.match(await page.textContent('#caption'),/how much work each one does/)
   await page.screenshot({path:`output/${dir}/receipts-cc.jpg`})
   await chapter(7)
   await step(5.3)
@@ -1466,7 +1472,7 @@ async function review(mobile){
     assert.equal(await page.isVisible('#benchmark'),true)
     await presenter.getByText('Next',{exact:true}).click()
     await step(.1)
-    assert.match(await presenter.textContent('h2'),/last lever/i)
+    assert.equal(await presenter.textContent('h2'),'One last turn')
     await chapter(6)
     assert.equal(await presenter.textContent('p'),book.find(e=>e.id==='blind').lines.map(l=>l[0]).join(' '))
     await press('article:first-child .expand')
@@ -1481,10 +1487,11 @@ async function review(mobile){
     await press('#actions button:last-child')
     await step(times.names.duration+1)
     assert.equal(await page.getAttribute('body','data-shot'),'credits')
+    assert.ok((await presenter.textContent('p')).startsWith(reactions.B))
     await presenter.getByText('Next',{exact:true}).click()
     await step(times.sequence.duration-.5)
-    assert.match(await presenter.textContent('p'),/Three models cost less than one\? This time, yes\. What matters is how much work each model does, and what that work costs\./)
-    assert.equal(await page.isVisible('.receipts'),true)
+    assert.match(await presenter.textContent('p'),/ribbon.*Sol.*Luna.*Opus.*what that work costs/)
+    assert.equal(await page.isVisible('#demos'),false)
     await presenter.close()
     await page.keyboard.press('b')
     assert.equal(await page.isVisible('#black'),true)
@@ -1787,11 +1794,11 @@ async function renderAudio(page,cuts,intro=0){
   // Cut the listening reel after scoring the whole journey, so the harmony
   // and space between strikes are exactly those of a first, no-wait play.
   const performance=silver?[throughStadium('story'),...tour.slice(tour.findIndex(e=>e.id==='blind')).map(e=>whole(e.id))]:cuts
-  const result=await page.evaluate(async({cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver})=>{
-    const {soundtrack,globeScore}=await import('./src/sound.js')
+  const result=await page.evaluate(async({cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver,directorsCut})=>{
+    const {soundtrack,globeScore,lightTurns,detent}=await import('./src/sound.js')
     const rate=24000,lead=intro||globeScore.minimum+globeScore.lead
     const duration=lead+performance.reduce((sum,[,,seconds])=>sum+seconds,0)
-    const ctx=new OfflineAudioContext(silver?2:1,Math.round(duration*rate),rate)
+    const ctx=new OfflineAudioContext(silver||directorsCut?2:1,Math.round(duration*rate),rate)
     const master=ctx.createGain()
     master.connect(ctx.destination)
     if(soundDemo){
@@ -1819,14 +1826,17 @@ async function renderAudio(page,cuts,intro=0){
         voice.connect(master)
         const offset=(item?.offset??0)+from
         voice.start(at,offset,seconds)
-        const sequence=id==='story'||id==='cocoa'?tour.filter(e=>times[e.id].offset!==undefined):tour.filter(e=>e.id===id)
+        const sequence=id==='story'||id==='cocoa'?tour.filter(e=>times[e.id].offset!==undefined):tour.filter(e=>e.id===(id==='credits-b'?'credits':id))
         for(const entry of sequence){
-          const timing=times[entry.id]
+          const timing=id==='credits-b'?item:times[entry.id]
           const delta=track==='story'?timing.offset-offset:-from
           if(delta+timing.duration+(timing.breath??0)<=0||delta>=seconds)continue
           starts.set(entry.id,at+delta)
           score.schedule(at+delta)
           score.cue({...entry,...timing},at+delta,Math.max(0,-delta))
+          if(entry.id==='lights')for(const time of lightTurns(timing)){
+            if(time>=from&&time<from+seconds)detent(master,at+delta+time)
+          }
         }
       }
       at+=seconds
@@ -1834,15 +1844,15 @@ async function renderAudio(page,cuts,intro=0){
     }
     const rendered=await ctx.startRendering()
     let data=rendered.getChannelData(0).subarray(intro?0:Math.round(lead*rate))
-    if(silver){
-      const right=rendered.getChannelData(1)
+    if(silver||directorsCut){
+      const right=rendered.getChannelData(1).subarray(intro?0:Math.round(lead*rate))
       const reel=new Float32Array(2*Math.round((intro+cuts.reduce((sum,[,,s])=>sum+s,0))*rate))
       let cursor=0
       for(const [id,from,seconds] of cuts){
-        const start=cursor?Math.round((starts.get(id)+from)*rate):0
+        const start=silver&&cursor?Math.round((starts.get(id)+from)*rate):cursor/2
         const count=Math.round((seconds+(cursor?0:intro))*rate)
         for(let i=0;i<count;i++){
-          const fade=Math.min(1,i/(rate*.085),(count-i)/(rate*.22))
+          const fade=silver?Math.min(1,i/(rate*.085),(count-i)/(rate*.22)):1
           reel[cursor++]=data[start+i]*fade
           reel[cursor++]=right[start+i]*fade
         }
@@ -1861,7 +1871,7 @@ async function renderAudio(page,cuts,intro=0){
     const bytes=new Uint8Array(data.buffer,data.byteOffset,data.byteLength),chunks=[]
     for(let i=0;i<bytes.length;i+=32766)chunks.push(btoa(String.fromCharCode(...bytes.subarray(i,i+32766))))
     return chunks.join('')
-  },{cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver})
+  },{cuts,performance,tour,times,intro,soundDemo,trial,trialHold,silver,directorsCut})
   return Buffer.from(result,'base64')
 }
 async function readmePreview(){
@@ -1898,7 +1908,7 @@ async function readmePreview(){
 }
 async function film(){
   const {page,step,press,errors,launch,quietLaunch}=await setup(false)
-  const name=silver?'silver':music?'music':soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
+  const name=directorsCut?'directors-cut':silver?'silver':music?'music':soundDemo?'mute':captions?'captions':opening?'opening':later?'later':decision?'decision':spacing?'spacing':controls?'controls':lights?'lights':trial?'trial':sip?'sip':bridge?'bridge':desk?'desk':receipts?'receipts':finale?'finale':highlights?'highlights':season?'season':ending?'ending':'journey'
   const dir=`output/${name}-frames`
   mkdirSync(dir,{recursive:true})
   let n=0
@@ -1911,9 +1921,15 @@ async function film(){
     if(soundDemo)while(n<fps*(audible+1))writeFileSync(`${dir}/${n++}.jpg`,quietLaunch)
   }
   const intro=n/fps
-  for(const [id,start,seconds] of excerpts){
+  for(const [track,start,seconds] of excerpts){
+    const id=track==='credits-b'?'credits':track
     const frames=Math.round(fps*seconds)
-    console.log(`Rendering ${id}: ${frames} frames from ${n}`)
+    console.log(`Rendering ${track}: ${frames} frames from ${n}`)
+    if(track==='credits-b'){
+      await press('#prev')
+      await press('#prev')
+      await press('#actions button:last-child')
+    }
     if(id==='exploreDesk'||id==='chooseModel'){
       await step(.07)
       assert.equal(await page.locator('#next.waiting').count(),1)
@@ -1931,9 +1947,16 @@ async function film(){
       }
       assert.equal(await page.getAttribute('body','data-shot'),id)
     }
-    if(['blind','names','credits'].includes(id)){
+    if(['blind','names'].includes(id)){
       for(const letter of ['A','B'])await page.frameLocator(`iframe[title$="${letter}"]`).locator('canvas').first().waitFor()
     }
+    if(directorsCut&&id==='credits')await page.evaluate(letter=>{
+      const label=document.createElement('strong')
+      label.textContent=`VOTE ${letter}`
+      label.style.cssText='position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:6px 18px;background:#ffdf99;color:#361610;border-radius:6px;letter-spacing:2px;z-index:10'
+      label.id='review-vote'
+      document.body.append(label)
+    },track==='credits'?'A':'B')
     const continuous=id==='story'||id==='cocoa'
     let landing=id==='story'?0:tour.findIndex(e=>e.id===id)
     const offset=times[id]?.offset??0
@@ -1979,10 +2002,11 @@ async function film(){
       n++
     }
     if(continuous)assert.equal(tour[landing].id,'stadium')
-    cuts.push([id,start,frames/fps])
+    if(directorsCut&&id==='credits')await page.locator('#review-vote').evaluate(el=>el.remove())
+    cuts.push([track,start,frames/fps])
   }
   const audio=captions?Buffer.alloc(n*24000/fps*4):await renderAudio(page,cuts,intro)
-  const channels=silver?2:1
+  const channels=silver||directorsCut?2:1
   assert.equal(audio.length,n*24000/fps*4*channels)
   assert.deepEqual(errors,[])
   writeFileSync(`${dir}/audio.f32`,audio)
@@ -2066,12 +2090,12 @@ async function audienceReview(){
   fail=null
   page.on('pageerror',e=>errors.push(e.message))
   const key=k=>page.keyboard.press(k)
-  const finish=async (id,before)=>{
+  const finish=async (id,before,track=id)=>{
     assert.equal(await page.getAttribute('body','data-shot'),id)
     await page.evaluate(async duration=>{
       const {clock}=await import('./src/sound.js')
       advance(duration-clock()-.01)
-    },durationOf(id))
+    },durationOf(track))
     assert.equal(await page.getAttribute('body','data-shot'),id)
     if(before)await check(before)
     await page.evaluate(()=>advance(.02))
@@ -2114,7 +2138,7 @@ async function audienceReview(){
         await key('3')
         await finish('pass')
         await finish('goal')
-      }else await finish(id,{parcel:2,choices:3,holiday:4}[id])
+      }else await finish(id,{parcel:2,choices:3,holiday:4}[id],advanced&&id==='credits'?'credits-b':id)
       if(id==='parcel')await check(3)
       if(id==='task')await key(advanced?'2':'1')
       if(id==='choices')await check(4)
@@ -2291,23 +2315,47 @@ async function cameraSheet(mobile,id){
   assert.equal(await page.getAttribute('body','data-shot'),id)
   const width=mobile?230:360,height=mobile?498:203,cols=id==='cocoa'?5:4
   const tiles=[]
+  const selected=()=>page.locator('#actions button[aria-pressed=true]').textContent()
   let last=0
   for(const t of shots[id]){
     await step(t-last)
     last=t
+    if(id==='lights'&&[1.5,4.5,7.5].includes(t))
+      assert.equal(await selected(),t===1.5?'Standard':t===4.5?'High':'Max')
     const input=await sharp(await page.screenshot()).resize(width,height).toBuffer()
     tiles.push({input,left:tiles.length%cols*width,top:Math.floor(tiles.length/cols)*height})
   }
   await sharp({create:{width:cols*width,height:height*Math.ceil(tiles.length/cols),channels:3,background:'black'}})
     .composite(tiles).jpeg({quality:94}).toFile(`output/${id==='cocoa'?'sip':'lights'}-${dir}.jpg`)
   if(id==='lights'){
-    await press('#actions button')
+    assert.equal(await page.locator('#actions button').count(),0)
+    await press('#replay')
     await step(.45)
-    assert.equal(await page.textContent('#caption'),'One last lever.')
+    assert.equal(await page.textContent('#caption'),'One last turn of the dial.')
+    assert.equal(await selected(),'Standard')
+    await press('#actions button:last-child')
+    await step(3.5)
+    assert.equal(await selected(),'Max','manual selection must survive the automatic High cue')
+    await page.keyboard.press('2')
+    await step(3)
+    assert.equal(await selected(),'High','automatic Max must not override keyboard input')
+    if(!mobile){
+      const {x,y,width}=await page.locator('#actions').boundingBox()
+      await page.mouse.move(x+width*.5,y+width*.31)
+      await page.mouse.down()
+      await page.mouse.move(x+width*.29,y+width*.61,{steps:4})
+      await page.mouse.up()
+      assert.equal(await selected(),'Standard')
+    }
     await page.keyboard.press('p')
     const still=await page.locator('#progress').getAttribute('style')
     await step(12)
     assert.equal(await page.locator('#progress').getAttribute('style'),still)
+    await page.keyboard.press('p')
+    await step(6)
+    assert.equal(await page.locator('#actions button').count(),0,'remove the dial for the sip')
+    await step(4.2)
+    assert.equal(await page.getAttribute('body','data-shot'),'holiday')
   }
   assert.deepEqual(errors,[])
   await page.close()
