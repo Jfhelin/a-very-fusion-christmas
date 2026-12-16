@@ -15,17 +15,81 @@ export function frameCamera(camera,{eye,at,focus},state){
 const rad=Math.PI/180
 const axis=new Vector3(0,0,1)
 const lean=d=>.135*Math.tanh(4.6*d)
+const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
+const screenAngle=()=>screen.orientation?.angle??window.orientation??0
+
+// The browser can report its new orientation before or after it swaps
+// the viewport. Change basis on the frame that actually swaps dimensions.
+function screenBasis(frame,roll){
+  const wide=innerWidth>innerHeight
+  const reported=screenAngle()*rad
+  const swapped=wide!==frame.wide
+  const quarterTurn=Math.abs(Math.sin(reported-frame.angle))>.5
+  if(quarterTurn===swapped)return reported
+  if(!swapped)return frame.angle
+  // Resize arrived first. Gravity distinguishes the two possible sides.
+  return frame.angle+(Math.sin(roll-frame.angle)<0?-1:1)*Math.PI/2
+}
+
+function sliderVisibility(panel){
+  const phone=matchMedia('(pointer: coarse)').matches
+  let timer,ready=false,holding,keyboard=false
+  function reveal(){
+    if(!phone||!ready)return
+    clearTimeout(timer)
+    panel.classList.remove('away')
+    if(holding==null&&!(keyboard&&panel.contains(document.activeElement))&&!document.hidden)
+      timer=setTimeout(()=>panel.classList.add('away'),3000)
+  }
+  panel.onpointerdown=e=>{
+    holding=e.pointerId
+    panel.classList.add('sliding')
+    reveal()
+  }
+  function release(e){
+    if(e.pointerId!==holding)return
+    holding=null
+    panel.classList.remove('sliding')
+    reveal()
+  }
+  addEventListener('pointerup',release)
+  addEventListener('pointercancel',release)
+  if(phone){
+    // A touch can leave focus on a range long after the finger lifts.
+    // Only keyboard navigation should keep the panel open indefinitely.
+    document.addEventListener('pointerdown',()=>{keyboard=false},true)
+    document.addEventListener('keydown',e=>{
+      keyboard=true
+      if(panel.contains(e.target))reveal()
+    },true)
+    panel.onfocusin=reveal
+    panel.onfocusout=()=>{if(!panel.classList.contains('away'))reveal()}
+    document.addEventListener('visibilitychange',reveal)
+  }
+  return {
+    reveal,
+    ready(){ready=true;reveal()},
+    stop(){ready=false;clearTimeout(timer);panel.hidden=true}
+  }
+}
 
 export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
   const pointers=new Map()
-  let dragging=false
+  let dragging=false,tap=false
   const span=()=>{const [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
   canvas.onpointerdown=e=>{
     if(!windowMode&&!running())return
     if(!windowMode)reset()
+    tap=windowMode&&!running()&&!pointers.size&&e.button===0
     if(!pointers.size)dragging=false
     pointers.set(e.pointerId,e)
     canvas.setPointerCapture(e.pointerId)
+  }
+  canvas.onpointerup=e=>{
+    const down=pointers.get(e.pointerId)
+    if(tap&&!dragging&&down&&e.timeStamp-down.timeStamp<500&&Math.hypot(e.x-down.x,e.y-down.y)<6)
+      sliders.reveal()
+    tap=false
   }
   canvas.onlostpointercapture=e=>pointers.delete(e.pointerId)
   canvas.onpointermove=e=>{
@@ -56,6 +120,7 @@ export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
   const hint=document.getElementById('tilt-hint')
   const status=document.getElementById('camera-status')
   const panel=document.getElementById('window-controls')
+  const sliders=windowMode?sliderVisibility(panel):null
   const [side,rise,twist]=panel.querySelectorAll('input')
   const degrees=panel.querySelector('span')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -84,16 +149,18 @@ export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
     }
     state.lookX=state.lookY=0
     if(windowMode){
-      state.roll=roll
-      syncDials(0,0,-roll/rad)
+      state.roll=wrap(roll-(state.windowFrame?.angle??0))
+      syncDials(0,0,-state.roll/rad)
     }
   }
   function select(on){
     enabled=on
     toggle.setAttribute('aria-pressed',String(on))
     if(windowMode){
-      hint.textContent=on?'Tilt to explore · Twist your phone to see the scene stay level':
-        toggle.hidden?'Drag to orbit · Pinch or scroll to zoom · Try the sliders':'Tap Motion or try the sliders · Drag to orbit · Pinch to zoom'
+      state.windowFrame=null
+      hint.textContent=matchMedia('(pointer: coarse)').matches?
+        `${on?'Tilt to explore':toggle.hidden?'Drag to orbit':'Tap Motion to tilt'} · Tap the globe for sliders · Pinch to zoom`:
+        'Drag to orbit · Pinch or scroll to zoom · Try the sliders'
     }else if(!on)hint.textContent='Tilt off · Drag to look around'
     else hint.textContent=needsPermission?'Play may ask for motion access. Tap Tilt to opt out.':'Tilt to look around. Tap Tilt to turn it off.'
     reset()
@@ -117,30 +184,29 @@ export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
     if(!Number.isFinite(beta)||!Number.isFinite(gamma)||(alpha!=null&&!Number.isFinite(alpha)))return
     clearTimeout(timeout)
     if(document.hidden||(!windowMode&&(blocked()||pointers.size)))return
-    const angle=screen.orientation?.angle??window.orientation??0
     // Compare screen normals in the initial phone frame. Subtracting Euler
     // angles directly couples the axes and can jump as the phone passes upright.
     rotation.setFromEuler(angles.set(beta*rad,gamma*rad,(alpha??0)*rad,'ZXY'))
     if(windowMode){
-      // Express room up in screen coordinates. Gravity sets roll even on
-      // the first sample; near flat its projection is too short to trust.
-      rotation.multiply(screenTurn.setFromAxisAngle(axis,-angle*rad))
+      // Keep gravity and the tilt reference in the handset's native axes.
+      // A browser quarter-turn changes neither of them.
+      const frame=state.windowFrame??={width:innerWidth,height:innerHeight,wide:innerWidth>innerHeight,angle:screenAngle()*rad}
       const up=normal.copy(axis).applyQuaternion(screenTurn.copy(rotation).invert())
-      const changed=!neutral||neutral.angle!==angle||neutral.heading!==(alpha!=null)
+      const changed=!neutral||neutral.heading!==(alpha!=null)
       if(Math.hypot(up.x,up.y)>.3)roll=Math.atan2(up.x,up.y)
-      else if(changed)roll=0
+      else if(changed)roll=frame.angle
       if(changed){
         // Level the reference axes too, so an initially crooked grip does
         // not couple horizontal and vertical parallax.
         const inverse=new Quaternion().setFromAxisAngle(axis,roll).multiply(screenTurn)
-        neutral={angle,heading:alpha!=null,inverse}
+        neutral={heading:alpha!=null,inverse}
       }
       normal.copy(axis).applyQuaternion(rotation).applyQuaternion(neutral.inverse)
       x=lean(normal.x)
       y=lean(-normal.y)
-      if(!running())syncDials(normal.x,-normal.y,-roll/rad)
       return
     }
+    const angle=screenAngle()
     if(!neutral||neutral.angle!==angle||neutral.heading!==(alpha!=null)){
       x=y=0
       const inverse=new Quaternion().setFromAxisAngle(normal.set(0,0,1),angle*rad).multiply(rotation.invert())
@@ -171,6 +237,7 @@ export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
   }
   function start(){
     started=true
+    sliders?.stop()
     if(!windowMode&&enabled&&needsPermission)return listen()
   }
   toggle.hidden=hint.hidden=!navigator.maxTouchPoints||!supported()
@@ -205,7 +272,7 @@ export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
     listen()
   }
   reduced.onchange=()=>{if(reduced.matches&&enabled)stop('Reduced motion is on · Drag to orbit')}
-  document.addEventListener('visibilitychange',()=>{if(enabled||!windowMode)reset()})
+  document.addEventListener('visibilitychange',()=>{if(!windowMode)reset()})
   canvas.addEventListener('pointermove',e=>{
     if(windowMode||enabled||e.pointerType!=='mouse'||e.buttons||!fine.matches||reduced.matches||blocked()||pointers.size)return
     x=(e.x/innerWidth-.5)*.084
@@ -213,13 +280,24 @@ export function cameraControls(canvas,state,{windowMode,running,blocked,moved}){
     lastMove=lastFrame
   })
   canvas.addEventListener('pointerleave',()=>{if(!enabled&&!windowMode)reset()})
-  return {center,tell,start,update(now){
-    const damping=windowMode&&reduced.matches?1:1-Math.exp(-Math.max(0,now-lastFrame)/(windowMode?65:155))
+  return {center,tell,start,ready:sliders?.ready,update(now){
+    const elapsed=Math.max(0,now-lastFrame)
+    const damping=windowMode&&reduced.matches?1:1-Math.exp(-elapsed/(windowMode?65:155))
     lastFrame=now
     if(windowMode){
+      const frame=state.windowFrame
+      if(frame){
+        const angle=screenBasis(frame,roll)
+        // Compensate the UI rotation immediately. Damping it would make
+        // the room spin 90 degrees before settling back into place.
+        state.roll+=wrap(frame.angle-angle)
+        frame.angle=angle
+        frame.wide=innerWidth>innerHeight
+        if(!running()&&neutral)syncDials(normal.x,-normal.y,wrap(angle-roll)/rad)
+      }
       if(blocked())return
-      const delta=roll-state.roll
-      state.roll+=Math.atan2(Math.sin(delta),Math.cos(delta))*damping
+      const follow=frame?1-Math.exp(-elapsed/30):damping
+      state.roll+=wrap(roll-(frame?.angle??0)-state.roll)*follow
     }else if(blocked()||pointers.size||reduced.matches||(!enabled&&now-lastMove>630))reset()
     state.lookX+=(x-state.lookX)*damping
     state.lookY+=(y-state.lookY)*damping
