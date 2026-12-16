@@ -436,6 +436,7 @@ try{
     shortcuts.get('v').disabled=false
   }
   soundControls()
+  look.ready?.()
 }catch(error){
   $('loading').textContent=`Unable to start: ${error.message}`
   throw error

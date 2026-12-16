@@ -32,7 +32,7 @@ export function lens(renderer,camera){
   })
   const uniforms={
     image:{value:target.texture},depth:{value:target.depthTexture},focus:{value:10},
-    clip:{value:new T.Vector2(camera.near,camera.far)},resolution:{value:new T.Vector2()}
+    clip:{value:new T.Vector2(camera.near,camera.far)},resolution:{value:new T.Vector2()},crop:{value:1}
   }
   const mat=new T.ShaderMaterial({
     uniforms,
@@ -41,12 +41,12 @@ export function lens(renderer,camera){
     fragmentShader:`varying vec2 vUv;
       uniform sampler2D image,depth;
       uniform vec2 clip,resolution;
-      uniform float focus;
+      uniform float focus,crop;
       void main(){
         float z=texture2D(depth,vUv).r;
         float distance=clip.x*clip.y/(clip.y-z*(clip.y-clip.x));
         float circle=smoothstep(.14,.97,abs(focus/distance-1.));
-        vec2 scale=resolution.y/resolution;
+        vec2 scale=crop*resolution.y/resolution;
         vec3 rgb=texture2D(image,vUv).rgb;
         vec3 bloom=vec3(0.);
         float angle=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
@@ -73,6 +73,7 @@ export function lens(renderer,camera){
     const size=renderer.getDrawingBufferSize(uniforms.resolution.value)
     target.setSize(size.x,size.y)
     uniforms.focus.value=focus
+    uniforms.crop.value=camera.zoom
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
     renderer.setRenderTarget(null)

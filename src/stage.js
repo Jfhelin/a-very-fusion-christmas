@@ -45,19 +45,27 @@ function placeTags(){
     }
   })
 }
-function resize(){
-  camera.aspect=innerWidth/innerHeight
-  shot.aspect=camera.aspect
-  shot.portrait=camera.aspect<.9
+let width,height,framing
+function resize(frame){
+  if(width===innerWidth&&height===innerHeight&&framing===frame)return
+  width=innerWidth
+  height=innerHeight
+  framing=frame
+  // In motion mode, turn the viewport into a different crop of the
+  // same shot. Keep the original camera path and focal length in pixels.
+  shot.height=frame?.height??height
+  shot.aspect=(frame?.width??width)/shot.height
+  shot.portrait=shot.aspect<.9
+  camera.aspect=width/height
   camera.fov=shot.portrait?64:43
+  camera.zoom=shot.height/height
   camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2400000/(innerWidth*innerHeight))))
-  renderer.setSize(innerWidth,innerHeight)
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2400000/(width*height))))
+  renderer.setSize(width,height,false)
 }
-resize()
-addEventListener('resize',resize)
 const stages=[null,dispatch,dispatch,clockwork,routeRide,match,match,finale,finale]
 export function draw(entry,elapsed,state,hint){
+  resize(state.windowFrame)
   const t=Math.min(entry.duration+(entry.breath??0),elapsed)
   shot.elapsed=elapsed
   shot.focus=0

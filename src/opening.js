@@ -140,7 +140,7 @@ export function globe(shot,t,done=false,flip=0){
   if(!done&&!portrait){
     // Leave room above the play button, then ease into the original camera move.
     const room=1-ease(t,0,2)
-    eye.z+=T.MathUtils.clamp(1900/innerHeight-.6,.7,5.8)*room
+    eye.z+=T.MathUtils.clamp(1900/shot.height-.6,.7,5.8)*room
     at.y-=.52*room
   }
   shot.focus=Math.max(.58,eye.z-.74)
@@ -296,10 +296,11 @@ export function dispatch(shot,entry,t,u,state,hint){
     if(id==='parcel'&&t>marks.presents-.28){
       taskNames.forEach((text,i)=>{
         const right=i%2,row=Math.floor(i/2)
-        const x=portrait?.423:Math.max(.31,226/innerWidth)
+        const narrow=innerWidth/innerHeight<.9
+        const x=narrow?.423:Math.max(.31,226/innerWidth)
         const show=ease(t-marks.presents,i*.32-.28,i*.32+.21)
         tags.push([text,parcels[[2,9,7,14,17,27][i]],`paper ${right?'right':'left'}`,show,
-          [right?1-x:x,(portrait?.692:.68)-row*(portrait?.208:.213)+.025*(1-show)]])
+          [right?1-x:x,(narrow?.692:.68)-row*(narrow?.208:.213)+.025*(1-show)]])
       })
     }
   }else if(choosing){

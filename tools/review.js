@@ -386,6 +386,138 @@ async function transportReview(mobile,viewport){
   assert.deepEqual(errors,[])
   await page.close()
 }
+async function windowTurns(page){
+  const size=async angle=>{
+    const [width,height]=angle%180?[844,390]:[390,844]
+    await page.setViewportSize({width,height})
+    await page.waitForFunction(w=>innerWidth===w&&document.getElementById('stage').clientWidth===w,width,{polling:15})
+  }
+  for(const [start,direction,order] of [[0,1,'resize'],[90,-1,'resize'],[180,-1,'angle'],[270,1,'angle'],[0,1,'locked'],[90,-1,'locked']]){
+    await size(start)
+    const frame=async(degrees,reported,seconds=1/30)=>{
+      return page.evaluate(({degrees,reported,seconds})=>{
+        orient(reported,degrees+reported,8,6)
+        advance(0,seconds)
+        return window.actual
+      },{degrees,reported,seconds})
+    }
+    // Begin in a crooked grip. Keep a non-zero lean throughout the turn
+    // so accidentally recalibrating at a screen change is observable.
+    await page.evaluate(({start,order})=>{
+      window.legacy=order==='angle'
+      orient(start,12)
+      document.querySelector('#tilt').click()
+      orient(start,12)
+      document.getElementById('camera-status').textContent=''
+      advance(0,1)
+    },{start,order})
+    const baseline=await frame(-start,start,1)
+    let screen=start,last=0,peak=0
+    for(let step=0;step<=120;step++){
+      const degrees=direction*step*3-start
+      const swap=order!=='locked'&&step%30===20
+      const next=swap?screen-direction*90:screen
+      const reported=order==='angle'?next:screen
+      if(swap&&order==='resize'){
+        screen=next
+        await size(screen)
+      }
+      const actual=await frame(degrees,reported)
+      // Convert the projected station and tabletop from CSS pixels back
+      // to the room, with the physical handset pose and current viewport.
+      const physical=(degrees+screen)*Math.PI/180
+      const c=Math.cos(physical),s=Math.sin(physical)
+      const residual=Math.atan2(Math.sin(physical+actual.roll*Math.PI/180),Math.cos(physical+actual.roll*Math.PI/180))*180/Math.PI
+      const motion=Math.abs(residual-last)
+      peak=Math.max(peak,motion)
+      const context=`${start} ${order} ${degrees}°: room roll ${residual.toFixed(2)}°, focal ${actual.focal.toFixed(1)} vs ${baseline.focal.toFixed(1)}`
+      assert.ok(motion<2&&Math.abs(residual)<2,context)
+      assert.ok(Math.abs(actual.focal-baseline.focal)<.01,context)
+      assert.ok(Math.hypot(...actual.eye.map((v,i)=>v-baseline.eye[i]))<.001,context)
+      for(const [i,[x,y]] of actual.points.entries()){
+        const [a,b]=baseline.points[i],r=residual*Math.PI/180
+        assert.ok(Math.hypot(c*x-s*y-a*Math.cos(r)+b*Math.sin(r),s*x+c*y-a*Math.sin(r)-b*Math.cos(r))<.05,context)
+      }
+      last=residual
+      if([0,19,20,21].includes(step%30))await page.screenshot({path:`output/turn-${order}-${start}-${step}.jpg`,quality:91})
+      if(swap&&order==='angle'){
+        screen=next
+        await size(screen)
+      }
+    }
+    console.log(`Turn: ${start}°, ${direction>0?'CW':'CCW'}, ${order}; largest room step ${peak.toFixed(2)}°`)
+    await page.evaluate(()=>document.querySelector('#tilt').click())
+  }
+}
+async function sliderReview(page,mobile){
+  const panel=page.locator('#window-controls')
+  const play=await page.locator('#play').boundingBox()
+  const shot=name=>page.screenshot({path:`output/sliders-${name}.jpg`,quality:94})
+  const wait=async opacity=>page.waitForFunction(value=>{
+    const panel=document.querySelector('#window-controls')
+    return Number(getComputedStyle(panel).opacity)*Number(getComputedStyle(panel.firstElementChild).opacity)===value
+  },opacity,{polling:30,timeout:5000})
+  const {x,y,width,height}=await page.locator('#side').boundingBox()
+  const at={x:x+width*.5,y:y+height*.5}
+  if(!mobile){
+    await wait(.6)
+    await shot('idle')
+    await page.mouse.move(at.x,at.y)
+    await wait(1)
+    await shot('active')
+    await page.mouse.down()
+    await page.mouse.move(at.x+width,at.y-100)
+    await page.waitForTimeout(350)
+    await wait(1)
+    await page.mouse.up()
+    await page.click('#recenter')
+    await wait(.6)
+    await page.keyboard.press('Tab')
+    await page.locator('#side').focus()
+    await wait(1)
+    return
+  }
+  await wait(1)
+  await shot('phone-on')
+  await wait(0)
+  const delay=await page.evaluate(()=>window.fadeAt-window.readyAt)
+  assert.ok(delay>=2950&&delay<3800,`slider fade started at ${delay} ms`)
+  await shot('phone-off')
+  assert.deepEqual(await page.locator('#play').boundingBox(),play)
+  assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y).id,at),'stage')
+  const session=await page.context().newCDPSession(page)
+  const touch=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints})
+  const a={x:140,y:400},b={x:225,y:400}
+  await touch('touchStart',a)
+  await touch('touchMove',b)
+  await touch('touchEnd')
+  await touch('touchStart',a,b)
+  await touch('touchMove',a,{x:265,y:400})
+  await touch('touchEnd')
+  await page.waitForTimeout(350)
+  assert.equal(await panel.evaluate(el=>getComputedStyle(el).opacity),'0')
+  await page.tap('#recenter')
+  await page.touchscreen.tap(at.x,at.y)
+  await wait(1)
+  await touch('touchStart',at)
+  await touch('touchMove',{x:at.x+width*.32,y:at.y})
+  await page.waitForTimeout(3300)
+  assert.equal(await panel.evaluate(el=>getComputedStyle(el).opacity),'1')
+  assert.ok(Number(await page.inputValue('#side'))>0)
+  await touch('touchEnd')
+  await wait(0)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.touchscreen.tap(a.x,a.y)
+  await wait(1)
+  assert.equal(await panel.evaluate(el=>getComputedStyle(el).transitionDuration),'0s')
+  await page.keyboard.press('Tab')
+  await page.locator('#side').focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(3300)
+  assert.equal(await panel.evaluate(el=>getComputedStyle(el).opacity),'1')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.tap('#recenter')
+}
 async function windowReview(){
   const trial=new URL('?window=1',url).href
   const portrait={width:390,height:844}
@@ -394,6 +526,14 @@ async function windowReview(){
     const page=await browser.newPage({viewport:mobile?portrait:{width:1280,height:800},hasTouch:mobile,isMobile:mobile})
     const errors=monitor(page)
     await controlledClock(page,mode)
+    if(mode==='denied')await page.addInitScript(()=>{
+      new MutationObserver(changes=>{
+        for(const {target,attributeName} of changes){
+          if(target.id==='play'&&attributeName==='disabled')window.readyAt=performance.now()
+          if(target.id==='window-controls'&&target.classList.contains('away'))window.fadeAt=performance.now()
+        }
+      }).observe(document,{attributes:true,subtree:true,attributeFilter:['disabled','class']})
+    })
     await page.goto(trial)
     await page.waitForSelector('#play:enabled',{state:'attached',timeout:90000})
     const frame=async(name,pose)=>{
@@ -411,21 +551,32 @@ async function windowReview(){
       PerspectiveCamera.prototype.updateMatrixWorld=function(){
         update.apply(this,arguments)
         const up=new Vector3(0,1,0).applyQuaternion(this.quaternion.clone().invert())
-        window.actual={roll:Math.atan2(up.x,up.y)*180/Math.PI,eye:this.position.toArray()}
+        const points=[[0,2.65,0],[.9,.48,1.89],[.13,1.26,1.04]].map(p=>{
+          const v=new Vector3(...p).project(this)
+          return [v.x*innerWidth/2,-v.y*innerHeight/2]
+        })
+        window.actual={roll:Math.atan2(up.x,up.y)*180/Math.PI,eye:this.position.toArray(),focal:this.projectionMatrix.elements[5]*innerHeight/2,points}
       }
       // Rotate an upright screen in the room, then express that pose in
       // the device's native axes, independent of the player's conversion.
       window.orient=(screenAngle,twist,horizontal=0,vertical=0)=>{
-        Object.defineProperty(screen.orientation,'angle',{configurable:true,value:screenAngle})
+        const angle=(screenAngle%360+360)%360
+        Object.defineProperty(screen.orientation,'angle',{configurable:true,value:window.legacy?undefined:angle})
+        Object.defineProperty(window,'orientation',{configurable:true,value:angle===270?-90:angle})
         const rad=Math.PI/180
         const q=new Quaternion().setFromEuler(new Euler((90+vertical)*rad,0,horizontal*rad,'ZXY'))
         q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0,0,1),(screenAngle-twist)*rad))
         const {x,y,z}=new Euler().setFromQuaternion(q,'ZXY')
-        dispatchEvent(Object.assign(new Event('deviceorientation'),{alpha:z/rad,beta:x/rad,gamma:y/rad}))
+        const flip=Math.abs(y)>Math.PI/2
+        const alpha=(z/rad+(flip?540:360))%360
+        const beta=flip?(x<0?-180:180)-x/rad:x/rad
+        const gamma=y/rad-(flip?Math.sign(y)*180:0)
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{alpha,beta,gamma}))
       }
     })
     const neutral=await frame(mobile?'phone':'desktop')
     assert.equal(await page.evaluate(()=>prompts),0)
+    if(mode!=='granted')await sliderReview(page,mobile)
     if(mobile){
       await page.tap('#tilt')
       assert.equal(await page.evaluate(()=>prompts),1)
@@ -456,6 +607,7 @@ async function windowReview(){
       }
       await page.tap('#tilt')
       assert.ok(Math.abs((await frame(null,[270,20])).roll)<.01)
+      await windowTurns(page)
       await page.emulateMedia({reducedMotion:'reduce'})
       await page.tap('#tilt')
       assert.equal(await page.getAttribute('#tilt','aria-pressed'),'false')

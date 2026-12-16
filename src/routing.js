@@ -144,7 +144,7 @@ function junction(shot,t,entry,state,hint){
   const {portrait,eye,at,tags}=shot
   const task=illustratedTask(entry,t,state)
   const [workflow,models]=examples[state.effort][task]
-  const compact=portrait&&innerHeight<690
+  const compact=portrait&&shot.height<690
   const centre=new V(0,3.15,0)
   const top=compact?5.04:5.76,bottom=compact?1.62:.96
   const ports=portrait?
@@ -178,7 +178,7 @@ function junction(shot,t,entry,state,hint){
 }
 // Move the lens around a travelling aim point. The framing follows the reading,
 // not the selected example, so clicking a different input never steers the camera.
-function trackDesk({eye,at,portrait},entry,t,linked){
+function trackDesk({eye,at,portrait,height},entry,t,linked){
   const m=entry.marks
   let angle,scale
   if(linked){
@@ -186,7 +186,7 @@ function trackDesk({eye,at,portrait},entry,t,linked){
     const settle=ease(t,m.patterns,entry.duration-.18)
     const direction=(2*cross-1)*(1-settle)
     at.x=direction*(portrait?.16:1.08)
-    if(portrait)at.y-=direction*(innerHeight<690?.22:.72)
+    if(portrait)at.y-=direction*(height<690?.22:.72)
     angle=direction*(portrait?.17:.235)
     scale=1-(portrait?.095:.115)*(1-settle)
   }else{
@@ -248,7 +248,7 @@ export function clockwork(shot,entry,t,u,state,hint){
     }
   }else{
     // Lift the instrument out of the desk, leaving room for the lower plate and CC.
-    const compact=portrait&&innerHeight<690
+    const compact=portrait&&shot.height<690
     dial.position.y=portrait?3.68:3.03
     dial.scale.setScalar(portrait?1:.79)
     eye.set(.68*(1-u),4.13,portrait?Math.max(compact?14.5:13.51,6.4/shot.aspect):10.8)
