@@ -36,7 +36,7 @@ We auditioned Heart and George from Kokoro on the same opening lines. I picked H
 
 The music box, silver bell, train wheels and stadium crowd are all made in code. The tune keeps going while you choose a train, explore the desk or replay a scene. The bell waits for a gap in the narration and picks a note that fits the chord playing just then.
 
-The globe plays soft music if your browser allows it. Choose **Play muted** to start with captions and skip the musical intro, or **Play with sound** for the narrated story. Music you’ve already heard counts toward the 2½-second intro. The story never starts on its own.
+The globe plays soft music if your browser allows it. Choose **Play muted** to start with captions and skip the musical intro, or **Play with sound** for the narrated story.
 
 ## What I'd do differently
 
