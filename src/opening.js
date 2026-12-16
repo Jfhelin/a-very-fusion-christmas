@@ -93,6 +93,17 @@ for(const s of [-1,1]){
 }
 bake(desk)
 
+// The window trial can see beyond the original tabletop when zoomed out.
+export function extendDesk(){
+  woodPanel(desk,90,44,-6.3)
+  for(const side of [-1,1])box(desk,wood,side*42,22,17,.08,44,48)
+  for(let i=-32;i<=32;i++){
+    const outer=Math.abs(i)>8
+    box(desk,i%2?0x814025:0x6a2c1a,i*1.33,-.047,outer?17:24,1.322,.08,outer?48:34)
+  }
+  bake(desk)
+}
+
 export function globe(shot,t,done=false,flip=0){
   const {eye,at,portrait}=shot
   const beat=t-flip

@@ -20,6 +20,12 @@ The root npm workspace installs Three.js and both simulators. Each app keeps its
 
 After deployment, check the workflow's environment link and run `PREVIEW_URL=https://jfhelin.github.io/a-very-fusion-christmas/ npm test` with the review tools installed. A different deployment or fork needs its own project URL.
 
+### Window into the globe (opt-in trial)
+
+Open the [local trial](http://127.0.0.1:8250/a-very-fusion-christmas/?window=1). Before Play, drag to orbit, pinch or scroll to zoom, and try the three sliders. **Twist** simulates turning the phone clockwise for positive angles. The scene turns the other way; buttons and captions stay aligned with the screen. **Recenter** restores the camera and resets the tilt reference without treating a crooked hold as level.
+
+On a supported phone, hold it upright and tap **Motion** to opt in. Only that tap can ask for permission. The camera uses device orientation for parallax, not a camera feed or physical position tracking. Near flat, the last reliable roll is held. Tap Motion again or move a slider to return to manual control. Reduced motion keeps automatic movement off. The trial sends no audience counts. A phone needs its own secure browser context (normally HTTPS); the Mac’s loopback address is not a phone link.
+
 ## Audience counts
 
 In the shared [GoatCounter dashboard](https://copilot-ledger.goatcounter.com/), select a date range, filter for `a-very-fusion-christmas` and read the **total hits** for the page and events, not the site's visitor total.
@@ -57,6 +63,7 @@ npm test -- --silver          # output/silver.mp4: stereo excerpts from one no-w
 npm test -- --cc-layout       # stable buttons and captions across sizes
 npm test -- --transport       # pause, camera input, reduced motion
 npm test -- --tilt            # phone permissions, opt-out and two-axis camera frames in both orientations
+npm test -- --window          # trial: counter-roll, parallax, manual controls and motion opt-in
 npm test -- --dial            # effort lever travel, hero and decision views at all three stops
 npm test -- --sheets          # desktop/portrait review plus contact sheets in output/
 npm test -- --watch           # real-time run through all 24 automatic landings

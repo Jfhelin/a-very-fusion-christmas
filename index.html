@@ -9,6 +9,7 @@
   <div id="shade"></div>
   <div id="labels"></div>
   <header><small id="chapter">The Fusion Express</small><h1>A Very Fusion Christmas</h1></header>
+  <button id="recenter" hidden>Recenter</button>
   <nav>
     <button id="tilt" hidden aria-label="Tilt camera" aria-pressed="false">Tilt</button>
     <button id="mute" aria-label="Mute and show captions" aria-keyshortcuts="M" aria-pressed="false" title="Mute and show captions (M)">
@@ -28,6 +29,11 @@
   <div id="camera-status" role="status"></div>
   <div id="start">
     <p>Santa’s got one last parcel. <span>GitHub Copilot Fusion has a train to catch.</span></p>
+    <div id="window-controls" hidden>
+      <label>Left / right<input id="side" type="range" min="-20" max="20" value="0"></label>
+      <label>Up / down<input id="rise" type="range" min="-20" max="20" value="0"></label>
+      <label>Twist <span aria-hidden="true">0°</span><input id="twist" type="range" min="-45" max="45" value="0"></label>
+    </div>
     <div id="play-choices">
       <button id="play-muted" aria-describedby="loading tilt-hint" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/><use href="#cross"/></svg>

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {scene} from './world.js'
 import {lens,reflections} from './finish.js'
+import {frameCamera} from './look.js'
 import {globe,dispatch} from './opening.js'
 import {clockwork,routeRide} from './routing.js'
 import {match} from './stadium.js'
@@ -73,15 +74,9 @@ export function draw(entry,elapsed,state,hint){
   hint(...(details??['']))
   world.environment=scene.environment
   world.environmentIntensity=.38
-  const {eye,at}=shot
-  const orbit=new T.Spherical().setFromVector3(eye.clone().sub(at))
-  orbit.theta+=state.angle+state.lookX
-  orbit.phi=T.MathUtils.clamp(orbit.phi-state.tilt-state.lookY,.1,Math.PI*.56)
-  orbit.radius*=state.zoom
-  camera.position.setFromSpherical(orbit).add(at)
-  camera.lookAt(at)
+  const focus=frameCamera(camera,shot,state)
   renderer.shadowMap.needsUpdate=world===scene&&!scene.userData.lit
   if(world===scene)scene.userData.lit=true
-  render(world,shot.focus?shot.focus*state.zoom:orbit.radius)
+  render(world,focus)
   placeTags()
 }
