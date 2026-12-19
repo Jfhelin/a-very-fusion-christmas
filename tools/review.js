@@ -470,7 +470,7 @@ async function sliderReview(page,mobile){
   const {x,y,width,height}=await page.locator('#side').boundingBox()
   const at={x:x+width*.5,y:y+height*.5}
   if(!mobile){
-    await wait(.6)
+    await wait(.36)
     await shot('idle')
     await page.mouse.move(at.x,at.y)
     await wait(1)
@@ -481,10 +481,20 @@ async function sliderReview(page,mobile){
     await wait(1)
     await page.mouse.up()
     await page.click('#recenter')
-    await wait(.6)
+    await wait(.36)
     await page.keyboard.press('Tab')
     await page.locator('#side').focus()
     await wait(1)
+    const original=page.viewportSize()
+    for(const viewport of [original,{width:960,height:540},{width:800,height:800},{width:620,height:360},{width:320,height:450}]){
+      await page.setViewportSize(viewport)
+      const box=await panel.boundingBox()
+      const choices=await page.locator('#play-choices').boundingBox()
+      assert.ok(box.x>=0&&box.x<20&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height)
+      assert.ok(box.y>viewport.height/2-box.height&&box.y>56,'sliders too close to Recenter')
+      assert.ok(box.x+box.width<choices.x||box.y+box.height<choices.y,'sliders overlap Play')
+    }
+    await page.setViewportSize(original)
     return
   }
   await wait(1)

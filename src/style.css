@@ -120,10 +120,6 @@ body[data-shot] #recenter,.window-mode:not([data-shot]) :is(#chapter,#start p){d
 @media(prefers-reduced-motion:no-preference){
   #window-controls,#window-controls label{transition:opacity .3s,background-color .3s,border-color .3s}
 }
-@media(pointer:fine){
-  #window-controls:not(:hover,:has(:focus-visible),.sliding){background-color:#0b112240;border-color:#ffd28540}
-  #window-controls:not(:hover,:has(:focus-visible),.sliding) label{opacity:.6}
-}
 #window-controls.away{opacity:0}
 #window-controls.away,#window-controls.away *{pointer-events:none}
 @media(min-width:900px) and (min-height:521px){
@@ -159,6 +155,28 @@ body[data-shot] #recenter,.window-mode:not([data-shot]) :is(#chapter,#start p){d
   }
   .window-mode:has(#tilt[aria-pressed=true]) #play-choices{width:100%;margin:0;flex-direction:column}
   .window-mode:has(#tilt[aria-pressed=true]) #tilt-hint{display:none}
+}
+@media(pointer:fine){
+  #window-controls{
+    position:fixed;inset:auto auto 12px 12px;transform:none;margin:0;
+    width:min(222px,25vw);flex-direction:column;gap:0;padding:7px 12px;text-align:left;border-radius:15px
+  }
+  #window-controls label{display:flex;align-items:center;gap:3px;width:100%}
+  #window-controls input{width:calc(100% - 76px);margin-left:auto;height:28px}
+  #window-controls:not(:hover,:has(:focus-visible),.sliding){background-color:#0b112210;border-color:#ffd28512}
+  #window-controls:not(:hover,:has(:focus-visible),.sliding) label{opacity:.36}
+}
+@media(pointer:fine) and (max-width:939px){
+  #window-controls{position:absolute;bottom:calc(100% + 10px)}
+}
+@media(pointer:fine) and (max-width:719px){
+  #window-controls{width:clamp(100px,22vw,148px);padding:7px 8px;font-size:11px}
+  #window-controls label{display:block}
+  #window-controls input{width:100%;height:24px}
+}
+@media(pointer:fine) and (max-width:480px) and (aspect-ratio < 9/10){
+  #window-controls{left:3%;width:min(94%,320px);flex-direction:row;gap:5%;padding-block:3px;bottom:calc(100% + 5px)}
+  #window-controls label{width:30%}
 }
 #actions:not(:empty){margin:0 auto 9px;max-width:94vw}
 body[data-shot=lights] #shade{background:linear-gradient(#090e1baf,transparent 20%,transparent 90%,#090d19a8)}
