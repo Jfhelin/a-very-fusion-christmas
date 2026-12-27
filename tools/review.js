@@ -168,7 +168,7 @@ async function setup(mobile,viewport=mobile?{width:390,height:844}:{width:960,he
       [left,right].every(el=>!el.disabled&&el.offsetHeight>=44&&el.scrollWidth<=el.clientWidth)
   }))
   assert(await page.isVisible('header h1'))
-  assert(await page.locator('#start p').evaluate(p=>p.getBoundingClientRect().bottom<document.getElementById('play').getBoundingClientRect().top))
+  assert(await page.locator('#about').evaluate(p=>p.getBoundingClientRect().bottom<document.getElementById('play').getBoundingClientRect().top))
   const launch=await page.screenshot({quality:94,type:'jpeg'})
   const press=async selector=>{
     if(selector.startsWith('#chapters'))await page.locator(selector).evaluate(b=>b.scrollIntoView({block:'nearest'}))
