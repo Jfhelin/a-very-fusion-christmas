@@ -71,6 +71,8 @@ body:not([data-shot]) h1{
 }
 body:not([data-shot]) #shade{background:linear-gradient(#080a19e8,transparent 26%,transparent 63%,#0a0815de 90%,#090815fa)}
 #start p{margin:0 auto clamp(10px,1.9vh,22px);width:94vw;font:italic clamp(17px,1.75vw,26px)/1.26 Georgia,serif;text-wrap:balance;text-shadow:0 2px 4px #100813,0 0 12px #100813}
+#about{margin:0 auto 10px;width:min(94vw,36rem,100%);padding:8px 12px;border-radius:12px;background:#120f18ed;font:clamp(15px,1.35vw,19px)/1.35 system-ui;text-wrap:balance}
+#about span{display:block;margin-top:4px;color:#ffdd98}
 @media(aspect-ratio < 9/10){
   body:not([data-shot]) h1{top:max(66px,10vh);font-size:clamp(30px,min(10.5vw,6.2vh),68px);text-wrap:balance}
   #start p{font-size:clamp(15px,4.7vw,22px)}
@@ -85,6 +87,7 @@ body:not([data-shot]) #shade{background:linear-gradient(#080a19e8,transparent 26
   #start{bottom:6px}
   #start button{min-height:44px;font-size:16px}
   #start p{margin-bottom:6px;font-size:15px}
+  #about{margin-bottom:6px;padding:6px 8px;font-size:14px}
   #start small{margin-top:4px;font-size:9px}
 }
 @media(max-height:520px) and (min-aspect-ratio:9/10) and (max-width:700px){
