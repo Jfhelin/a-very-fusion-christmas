@@ -3,6 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>A Very Fusion Christmas</title>
+<meta name="description" content="Step inside a Christmas snow globe. Follow Santa’s railway, look around the miniature world and choose which workshop gets the last parcel. Created with GPT-6.3 Astra and rendered live in Three.js.">
+<meta property="og:description" content="Step inside a Christmas snow globe. Follow Santa’s railway, look around the miniature world and choose which workshop gets the last parcel. Created with GPT-6.3 Astra and rendered live in Three.js.">
+<meta name="twitter:description" content="Step inside a Christmas snow globe. Follow Santa’s railway, look around the miniature world and choose which workshop gets the last parcel. Created with GPT-6.3 Astra and rendered live in Three.js.">
 <link rel="stylesheet" href="src/style.css">
 <main>
   <canvas id="stage" aria-label="Interactive Christmas miniature. Drag to orbit, pinch or scroll to zoom."></canvas>
@@ -28,6 +31,7 @@
   </nav>
   <div id="camera-status" role="status"></div>
   <div id="start">
+    <div id="about">Step inside a Christmas snow globe. Follow Santa’s railway, look around the miniature world and choose which workshop gets the last parcel. <span>Created with GPT-6.3 Astra and rendered live in Three.js.</span></div>
     <p>Santa’s got one last parcel. <span>GitHub Copilot Fusion has a train to catch.</span></p>
     <div id="window-controls" hidden>
       <label>Left / right<input id="side" type="range" min="-20" max="20" value="0"></label>
